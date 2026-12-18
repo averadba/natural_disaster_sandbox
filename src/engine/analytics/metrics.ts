@@ -1,0 +1,205 @@
+import { WET_THRESHOLD } from '../../core/units';
+import { ZONES, type SimBuilding } from '../environment/rasterize';
+import { BUILDING_TYPES, MATERIALS } from '../environment/types';
+import { damageState, DamageState } from '../damage/damageModel';
+
+/** Aggregate impact statistics derived directly from simulation state. */
+export interface SimMetrics {
+  time: number;
+  /** Flooded land area (m²): land cells with depth > WET_THRESHOLD. */
+  floodedArea: number;
+  /** Total land area considered (m²). */
+  landArea: number;
+  floodedPct: number;
+  /** Maximum water depth over land (m). */
+  maxDepth: number;
+  /** Mean depth over flooded land cells (m). */
+  avgDepth: number;
+  /** Farthest inland distance of flooded land from the shoreline (m). */
+  maxInland: number;
+  /** Peak values reached so far during the run. */
+  peakFloodedArea: number;
+  peakMaxDepth: number;
+  peakInland: number;
+  /** Max/mean flow speed over flooded land (m/s). */
+  maxVelocity: number;
+  meanVelocity: number;
+  /** Water volume over land (m³). */
+  landVolume: number;
+  buildingsTotal: number;
+  buildingsAffected: number;
+  buildingsDestroyed: number;
+  buildingsUndamaged: number;
+  /** Count of buildings in each damage state 0..5. */
+  damageStates: number[];
+  /** [typeIndex][state] counts. */
+  damageByType: number[][];
+  /** [materialIndex][state] counts. */
+  damageByMaterial: number[][];
+  vehiclesTotal: number;
+  vehiclesDisplaced: number;
+  treesTotal: number;
+  treesAffected: number;
+  treesUprooted: number;
+  debrisGenerated: number;
+  debrisActive: number;
+  zones: { name: string; floodedPct: number; buildings: number; buildingsDamaged: number }[];
+  /** Farthest z (m) of significantly raised water — used by the wave-following camera. */
+  frontZ: number;
+}
+
+export interface SeriesPoint {
+  t: number;
+  /** hectares */
+  floodedArea: number;
+  maxDepth: number;
+  buildingsAffected: number;
+  buildingsDestroyed: number;
+  maxVelocity: number;
+  meanVelocity: number;
+  inland: number;
+}
+
+export interface MetricsInput {
+  time: number;
+  n: number;
+  dx: number;
+  bed: Float32Array;
+  h: Float32Array;
+  speed: Float32Array;
+  land: Uint8Array;
+  block: Float32Array;
+  shoreDist: Float32Array;
+  zone: Uint8Array;
+  buildings: SimBuilding[];
+  buildingDamage: Float32Array;
+  buildingWet: Uint8Array;
+  treeState: Uint8Array;
+  vehicleState: Uint8Array;
+  debrisGenerated: number;
+  debrisActive: number;
+  frontThreshold: number;
+  previous?: Pick<SimMetrics, 'peakFloodedArea' | 'peakMaxDepth' | 'peakInland'> | null;
+}
+
+export function emptyStateCounts(): number[] {
+  return [0, 0, 0, 0, 0, 0];
+}
+
+export function computeMetrics(inp: MetricsInput): SimMetrics {
+  const { n, dx, h, speed, land, block, shoreDist, zone } = inp;
+  const cellArea = dx * dx;
+  let landCells = 0;
+  let wetCells = 0;
+  let depthSum = 0;
+  let maxDepth = 0;
+  let maxInland = 0;
+  let maxVel = 0;
+  let velSum = 0;
+  let volume = 0;
+  let frontZ = -Infinity;
+  const zoneLand = new Array(ZONES.length).fill(0);
+  const zoneWet = new Array(ZONES.length).fill(0);
+  const half = (n * dx) / 2;
+  for (let k = 0; k < n * n; k++) {
+    const hk = h[k];
+    // Wave front: wet land, or offshore water raised above the front threshold.
+    if (hk > WET_THRESHOLD && (land[k] || inp.bed[k] + hk > inp.frontThreshold)) {
+      const z = -half + (Math.floor(k / n) + 0.5) * dx;
+      if (z > frontZ) frontZ = z;
+    }
+    if (!land[k] || block[k] >= 0.95) continue;
+    landCells++;
+    zoneLand[zone[k]]++;
+    if (hk > WET_THRESHOLD) {
+      wetCells++;
+      zoneWet[zone[k]]++;
+      depthSum += hk;
+      volume += hk * cellArea;
+      if (hk > maxDepth) maxDepth = hk;
+      if (shoreDist[k] > maxInland) maxInland = shoreDist[k];
+      const s = speed[k];
+      velSum += s;
+      if (s > maxVel) maxVel = s;
+    }
+  }
+
+  const damageStates = emptyStateCounts();
+  const damageByType = BUILDING_TYPES.map(() => emptyStateCounts());
+  const damageByMaterial = MATERIALS.map(() => emptyStateCounts());
+  const zoneBuildings = new Array(ZONES.length).fill(0);
+  const zoneDamaged = new Array(ZONES.length).fill(0);
+  let affected = 0;
+  for (let b = 0; b < inp.buildings.length; b++) {
+    const bd = inp.buildings[b];
+    const st = damageState(inp.buildingDamage[b]);
+    damageStates[st]++;
+    if (bd.typeIndex >= 0) damageByType[bd.typeIndex][st]++;
+    if (bd.materialIndex >= 0) damageByMaterial[bd.materialIndex][st]++;
+    if (st > DamageState.Undamaged || inp.buildingWet[b]) affected++;
+    const zk = zone[bd.cells[0]];
+    zoneBuildings[zk]++;
+    if (st > DamageState.Undamaged) zoneDamaged[zk]++;
+  }
+
+  let treesAffected = 0;
+  let treesUprooted = 0;
+  for (let i = 0; i < inp.treeState.length; i++) {
+    if (inp.treeState[i] >= 1) treesAffected++;
+    if (inp.treeState[i] === 2) treesUprooted++;
+  }
+  let vehiclesDisplaced = 0;
+  for (let i = 0; i < inp.vehicleState.length; i++) if (inp.vehicleState[i]) vehiclesDisplaced++;
+
+  const floodedArea = wetCells * cellArea;
+  const prev = inp.previous;
+  return {
+    time: inp.time,
+    floodedArea,
+    landArea: landCells * cellArea,
+    floodedPct: landCells > 0 ? (100 * wetCells) / landCells : 0,
+    maxDepth,
+    avgDepth: wetCells > 0 ? depthSum / wetCells : 0,
+    maxInland,
+    peakFloodedArea: Math.max(prev?.peakFloodedArea ?? 0, floodedArea),
+    peakMaxDepth: Math.max(prev?.peakMaxDepth ?? 0, maxDepth),
+    peakInland: Math.max(prev?.peakInland ?? 0, maxInland),
+    maxVelocity: maxVel,
+    meanVelocity: wetCells > 0 ? velSum / wetCells : 0,
+    landVolume: volume,
+    buildingsTotal: inp.buildings.length,
+    buildingsAffected: affected,
+    buildingsDestroyed: damageStates[DamageState.Destroyed],
+    buildingsUndamaged: damageStates[DamageState.Undamaged],
+    damageStates,
+    damageByType,
+    damageByMaterial,
+    vehiclesTotal: inp.vehicleState.length,
+    vehiclesDisplaced,
+    treesTotal: inp.treeState.length,
+    treesAffected,
+    treesUprooted,
+    debrisGenerated: inp.debrisGenerated,
+    debrisActive: inp.debrisActive,
+    zones: ZONES.map((z, i) => ({
+      name: z.name,
+      floodedPct: zoneLand[i] > 0 ? (100 * zoneWet[i]) / zoneLand[i] : 0,
+      buildings: zoneBuildings[i],
+      buildingsDamaged: zoneDamaged[i],
+    })),
+    frontZ: Number.isFinite(frontZ) ? frontZ : -half,
+  };
+}
+
+export function toSeriesPoint(m: SimMetrics): SeriesPoint {
+  return {
+    t: Math.round(m.time * 10) / 10,
+    floodedArea: m.floodedArea / 10000,
+    maxDepth: m.maxDepth,
+    buildingsAffected: m.buildingsAffected,
+    buildingsDestroyed: m.buildingsDestroyed,
+    maxVelocity: m.maxVelocity,
+    meanVelocity: m.meanVelocity,
+    inland: m.maxInland,
+  };
+}

@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
-import { tsunamiModule } from '../disasters/tsunami';
-import { TsunamiSimulation } from '../disasters/tsunami/TsunamiSimulation';
+import { getDisasterModule } from '../disasters/modules';
+import type { DisasterSimulation } from '../disasters/types';
 import { snapshotTransferables, type WorkerRequest, type WorkerResponse } from './protocol';
 
 /**
@@ -10,7 +10,7 @@ import { snapshotTransferables, type WorkerRequest, type WorkerResponse } from '
  */
 declare const self: DedicatedWorkerGlobalScope;
 
-let sim: TsunamiSimulation | null = null;
+let sim: DisasterSimulation | null = null;
 
 function post(msg: WorkerResponse, transfer: Transferable[] = []): void {
   self.postMessage(msg, transfer);
@@ -22,11 +22,10 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
     switch (req.type) {
       case 'init': {
         sim?.dispose();
-        const created = tsunamiModule.createSimulation(req.world, req.params, req.environment, req.options);
-        sim = created as TsunamiSimulation;
+        sim = getDisasterModule(req.disaster).createSimulation(req.world, req.params, req.environment, req.options);
         sim.metrics();
         const snapshot = sim.snapshot();
-        post({ type: 'ready', id: req.id, dt: sim.dt, crestTimes: sim.schedule.crestTimes, snapshot }, snapshotTransferables(snapshot));
+        post({ type: 'ready', id: req.id, dt: sim.dt, markers: sim.markers, snapshot }, snapshotTransferables(snapshot));
         break;
       }
       case 'advance': {

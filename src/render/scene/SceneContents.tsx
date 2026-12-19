@@ -23,8 +23,11 @@ export function SceneContents() {
   const worldVersion = useSim((s) => s.worldVersion);
   const graphics = useSettings((s) => s.graphics);
   const atmosphereSettings = useSettings((s) => s.atmosphere);
-  const turbulence = useConfig((s) => s.params.turbulence);
-  const atmosphere = useMemo(() => computeAtmosphere(atmosphereSettings), [atmosphereSettings]);
+  const hurricane = useConfig((s) => s.disaster === 'hurricane');
+  const turbulence = useConfig((s) => s.params.turbulence ?? 0.9);
+  // A hurricane brings its own weather, whatever the weather setting says.
+  const weather = hurricane ? 'stormy' : atmosphereSettings.weather;
+  const atmosphere = useMemo(() => computeAtmosphere({ ...atmosphereSettings, weather }), [atmosphereSettings, weather]);
   // worldVersion changes whenever runtime.world is replaced.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const world = useMemo(() => runtime.world, [worldVersion]);
@@ -84,7 +87,7 @@ export function SceneContents() {
           <Spray simWorld={simWorld} density={graphics.particleDensity} />
         </group>
       )}
-      {atmosphereSettings.weather === 'stormy' && <Rain density={graphics.particleDensity} />}
+      {weather === 'stormy' && <Rain density={graphics.particleDensity} />}
       <CameraRig world={world} />
       <FrameProbe />
     </>

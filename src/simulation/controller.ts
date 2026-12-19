@@ -8,6 +8,12 @@ import type { SimSnapshot } from '../disasters/types';
 import { SimulationClient } from './SimulationClient';
 import { runtime } from './runtime';
 
+/** Identifies the disaster and parameters a simulation was created with. */
+function runKey(): string {
+  const { disaster, params } = useConfig.getState();
+  return JSON.stringify([disaster, params]);
+}
+
 /**
  * Orchestrates environment generation and the simulation lifecycle:
  *   generating → ready → running ⇄ paused → completed
@@ -58,21 +64,21 @@ class SimulationController {
   async initSimulation(token = ++this.token): Promise<void> {
     const simWorld = runtime.simWorld;
     if (!simWorld) return this.regenerate();
-    const { params, environment } = useConfig.getState();
+    const { disaster, params, environment } = useConfig.getState();
     const { graphics } = useSettings.getState();
     this.inflight = false;
     this.pendingSim = 0;
     try {
-      const res = await this.getClient().init(simWorld, params, environment, { debrisLimit: graphics.debrisLimit });
+      const res = await this.getClient().init(disaster, simWorld, params, environment, { debrisLimit: graphics.debrisLimit });
       if (token !== this.token) return;
-      this.initKey = JSON.stringify(params);
+      this.initKey = runKey();
       this.applySnapshot(res.snapshot, true);
       useSim.setState((s) => ({
         status: 'ready',
         time: 0,
         series: [],
         metrics: res.snapshot.metrics,
-        crestTimes: res.crestTimes,
+        markers: res.markers,
         dt: res.dt,
         duration: params.duration,
         runId: s.runId + 1,
@@ -88,7 +94,7 @@ class SimulationController {
     audioEngine.ensureStarted();
     audioEngine.configure(useSettings.getState().audio);
     const { status } = useSim.getState();
-    if (status === 'completed' || (status === 'ready' && this.initKey !== JSON.stringify(useConfig.getState().params))) {
+    if (status === 'completed' || (status === 'ready' && this.initKey !== runKey())) {
       await this.initSimulation();
     }
     if (useSim.getState().status === 'ready') useSim.setState({ status: 'running' });
@@ -157,12 +163,16 @@ class SimulationController {
       runtime.maxDepth = snap.maxDepth;
       runtime.maxDepthVersion++;
     }
-    if (initial) return;
+    if (initial) {
+      audioEngine.setWind(0);
+      return;
+    }
     const store = useSim.getState();
     const patch: Partial<ReturnType<typeof useSim.getState>> = {};
     if (snap.metrics) {
       patch.metrics = snap.metrics;
       const m = snap.metrics;
+      audioEngine.setWind(snap.weather ? Math.min(1, snap.weather.gust / 80) : 0);
       audioEngine.setIntensity(Math.min(1, m.floodedPct / 25 + m.maxVelocity / 30));
     }
     if (snap.newSeries.length) patch.series = [...store.series, ...snap.newSeries];
@@ -175,12 +185,15 @@ class SimulationController {
       if (e.type === 'wave') {
         store.pushToast(`Wave ${e.index + 1} reaching the coast`, 'warn');
         audioEngine.burst('impact', 0.8);
+      } else if (e.type === 'phase') {
+        store.pushToast(e.label, e.tone);
       } else if (e.type === 'landfall') {
         store.pushToast('Water has reached inland areas', 'danger');
         audioEngine.burst('impact', 1.2);
       } else if (e.type === 'collapse') {
         audioEngine.burst('collapse', 1);
       } else if (e.type === 'completed') {
+        audioEngine.setWind(0);
         patch.status = 'completed';
         patch.time = snap.time;
         store.pushToast('Simulation complete — see the analytics panel', 'success');
@@ -201,12 +214,12 @@ export const controller = new SimulationController();
 /** Wires configuration/settings stores to the controller. Returns an unsubscribe function. */
 export function bindController(): () => void {
   let prevEnv = JSON.stringify(useConfig.getState().environment);
-  let prevParams = JSON.stringify(useConfig.getState().params);
+  let prevParams = runKey();
   let prevGrid = useSettings.getState().graphics.waterGrid;
   let prevDebris = useSettings.getState().graphics.debrisLimit;
   const unsubConfig = useConfig.subscribe((s) => {
     const env = JSON.stringify(s.environment);
-    const params = JSON.stringify(s.params);
+    const params = runKey();
     const status = useSim.getState().status;
     const idle = status === 'ready' || status === 'completed' || status === 'error' || status === 'generating';
     if (env !== prevEnv) {

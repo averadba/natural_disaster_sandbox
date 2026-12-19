@@ -75,7 +75,7 @@ export function ControlBar() {
   const duration = useSim((s) => s.duration);
   const speed = useSim((s) => s.speed);
   const setSpeed = useSim((s) => s.setSpeed);
-  const crestTimes = useSim((s) => s.crestTimes);
+  const markers = useSim((s) => s.markers);
   const pushToast = useSim((s) => s.pushToast);
   const cameraMode = useUi((s) => s.cameraMode);
   const setCameraMode = useUi((s) => s.setCameraMode);
@@ -136,8 +136,8 @@ export function ControlBar() {
         <span className="font-mono text-[11px] tabular-nums text-slate-300" data-testid="sim-time">{fmtTime(time)}</span>
         <div className="relative h-2 flex-1 rounded-full bg-navy-700" role="progressbar" aria-valuemin={0} aria-valuemax={duration} aria-valuenow={Math.round(time)} aria-label="Simulation timeline">
           <div className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-ocean-500 to-accent-400" style={{ width: `${progress * 100}%` }} />
-          {crestTimes.map((t, i) => (
-            <div key={i} className="absolute top-1/2 h-3.5 w-0.5 -translate-y-1/2 rounded bg-amber-300/80" style={{ left: `${Math.min(100, (t / duration) * 100)}%` }} title={`Wave ${i + 1} enters the domain at ${Math.round(t)} s`} />
+          {markers.map((m, i) => (
+            <div key={i} className="absolute top-1/2 h-3.5 w-0.5 -translate-y-1/2 rounded bg-amber-300/80" style={{ left: `${Math.min(100, (m.time / duration) * 100)}%` }} title={`${m.label} at ${Math.round(m.time)} s`} />
           ))}
         </div>
         <span className="font-mono text-[11px] tabular-nums text-slate-500">{fmtTime(duration)}</span>

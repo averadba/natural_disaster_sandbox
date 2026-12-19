@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateWorld } from './generate';
 import { rasterizeWorld } from './rasterize';
-import { DEFAULT_ENVIRONMENT } from '../../disasters/tsunami/params';
+import { DEFAULT_ENVIRONMENT } from '../../disasters/shared/environment';
 import type { EnvironmentConfig } from './types';
 
 const cfg = (over: Partial<EnvironmentConfig> = {}): EnvironmentConfig => ({ ...DEFAULT_ENVIRONMENT, ...over });

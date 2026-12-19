@@ -1,56 +1,72 @@
 import { create } from 'zustand';
 import type { EnvironmentConfig } from '../engine/environment/types';
-import { DEFAULT_ENVIRONMENT, DEFAULT_TSUNAMI_PARAMS, TSUNAMI_PRESETS, sanitizeEnvironment, sanitizeTsunamiParams, type TsunamiParams } from '../disasters/tsunami/params';
-import type { DisasterId } from '../disasters/types';
+import { DEFAULT_ENVIRONMENT, sanitizeEnvironment } from '../disasters/shared/environment';
+import { getDisasterModule, isActiveDisaster, type ActiveDisasterId } from '../disasters/modules';
+import type { ParamValues } from '../disasters/types';
 import { loadJSON, saveJSON, STORAGE_KEYS } from '../persistence/storage';
 import { randomSeedString } from '../core/rng';
 
 interface ConfigState {
-  disaster: DisasterId;
+  disaster: ActiveDisasterId;
   environment: EnvironmentConfig;
-  params: TsunamiParams;
+  /** Parameters of the active disaster. */
+  params: ParamValues;
   presetId: string | null;
   advanced: boolean;
-  setParam: <K extends keyof TsunamiParams>(key: K, value: TsunamiParams[K]) => void;
+  /** Switches disaster and applies its default preset; the environment is kept. */
+  setDisaster: (id: ActiveDisasterId) => void;
+  setParam: (key: string, value: number) => void;
   setEnvironment: (patch: Partial<EnvironmentConfig>) => void;
   applyPreset: (id: string) => void;
   randomizeSeed: () => void;
   setAdvanced: (v: boolean) => void;
-  load: (environment: EnvironmentConfig, params: TsunamiParams) => void;
+  load: (disaster: ActiveDisasterId, environment: EnvironmentConfig, params: ParamValues) => void;
   resetDefaults: () => void;
 }
 
-const stored = loadJSON<{ environment?: EnvironmentConfig; params?: TsunamiParams } | null>(STORAGE_KEYS.config, null);
+const stored = loadJSON<{ disaster?: unknown; environment?: EnvironmentConfig; params?: ParamValues } | null>(STORAGE_KEYS.config, null);
+const initialDisaster: ActiveDisasterId = isActiveDisaster(stored?.disaster) ? stored.disaster : 'tsunami';
 const initialEnv = sanitizeEnvironment({ ...DEFAULT_ENVIRONMENT, ...(stored?.environment ?? {}) });
-const initialParams = sanitizeTsunamiParams({ ...DEFAULT_TSUNAMI_PARAMS, ...(stored?.params ?? {}) }, initialEnv);
+
+function complete(disaster: ActiveDisasterId, params: ParamValues, environment: EnvironmentConfig): ParamValues {
+  const mod = getDisasterModule(disaster);
+  return mod.sanitize({ ...mod.defaultParams, ...params }, environment);
+}
 
 export const useConfig = create<ConfigState>((set, get) => ({
-  disaster: 'tsunami',
+  disaster: initialDisaster,
   environment: initialEnv,
-  params: initialParams,
-  presetId: stored ? null : 'major',
+  params: complete(initialDisaster, stored?.params ?? {}, initialEnv),
+  presetId: stored ? null : getDisasterModule(initialDisaster).defaultPresetId,
   advanced: false,
-  setParam: (key, value) =>
-    set((s) => ({ params: sanitizeTsunamiParams({ ...s.params, [key]: value }, s.environment), presetId: null })),
+  setDisaster: (id) => {
+    if (id === get().disaster) return;
+    set((s) => ({ disaster: id, params: complete(id, {}, s.environment), presetId: null }));
+    get().applyPreset(getDisasterModule(id).defaultPresetId);
+  },
+  setParam: (key, value) => set((s) => ({ params: complete(s.disaster, { ...s.params, [key]: value }, s.environment), presetId: null })),
   setEnvironment: (patch) =>
     set((s) => {
       const environment = sanitizeEnvironment({ ...s.environment, ...patch });
-      return { environment, params: sanitizeTsunamiParams(s.params, environment), presetId: null };
+      return { environment, params: complete(s.disaster, s.params, environment), presetId: null };
     }),
   applyPreset: (id) => {
-    const p = TSUNAMI_PRESETS.find((x) => x.id === id);
-    if (!p) return;
     const s = get();
+    const p = getDisasterModule(s.disaster).presets.find((x) => x.id === id);
+    if (!p) return;
     const environment = sanitizeEnvironment({ ...s.environment, barriers: false, ...(p.environment ?? {}) });
-    set({ environment, params: sanitizeTsunamiParams({ ...DEFAULT_TSUNAMI_PARAMS, ...p.params }, environment), presetId: id });
+    set({ environment, params: complete(s.disaster, p.params as ParamValues, environment), presetId: id });
   },
   randomizeSeed: () => set((s) => ({ environment: { ...s.environment, seed: randomSeedString() } })),
   setAdvanced: (v) => set({ advanced: v }),
-  load: (environment, params) => {
+  load: (disaster, environment, params) => {
     const env = sanitizeEnvironment(environment);
-    set({ environment: env, params: sanitizeTsunamiParams(params, env), presetId: null });
+    set({ disaster, environment: env, params: complete(disaster, params, env), presetId: null });
   },
-  resetDefaults: () => set({ environment: DEFAULT_ENVIRONMENT, params: DEFAULT_TSUNAMI_PARAMS, presetId: 'major' }),
+  resetDefaults: () => {
+    set({ environment: DEFAULT_ENVIRONMENT });
+    get().applyPreset(getDisasterModule(get().disaster).defaultPresetId);
+  },
 }));
 
-useConfig.subscribe((s) => saveJSON(STORAGE_KEYS.config, { environment: s.environment, params: s.params }));
+useConfig.subscribe((s) => saveJSON(STORAGE_KEYS.config, { disaster: s.disaster, environment: s.environment, params: s.params }));

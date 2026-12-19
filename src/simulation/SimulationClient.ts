@@ -1,13 +1,12 @@
 import type { EnvironmentConfig } from '../engine/environment/types';
 import type { SimWorld } from '../engine/environment/rasterize';
-import type { SimSnapshot, SimulationOptions } from '../disasters/types';
-import type { TsunamiParams } from '../disasters/tsunami/params';
+import type { DisasterSimulation, ParamValues, SimSnapshot, SimulationOptions, TimelineMarker } from '../disasters/types';
 import type { WorkerRequest, WorkerResponse } from '../workers/protocol';
-import { TsunamiSimulation } from '../disasters/tsunami/TsunamiSimulation';
+import { getDisasterModule, type ActiveDisasterId } from '../disasters/modules';
 
 export interface InitResult {
   dt: number;
-  crestTimes: number[];
+  markers: TimelineMarker[];
   snapshot: SimSnapshot;
 }
 
@@ -17,7 +16,7 @@ export interface InitResult {
  */
 export class SimulationClient {
   private worker: Worker | null = null;
-  private fallback: TsunamiSimulation | null = null;
+  private fallback: DisasterSimulation | null = null;
   private nextId = 1;
   private pending = new Map<number, { resolve: (r: WorkerResponse) => void; reject: (e: Error) => void }>();
   readonly usingWorker: boolean;
@@ -56,15 +55,15 @@ export class SimulationClient {
     });
   }
 
-  async init(world: SimWorld, params: TsunamiParams, environment: EnvironmentConfig, options: SimulationOptions): Promise<InitResult> {
+  async init(disaster: ActiveDisasterId, world: SimWorld, params: ParamValues, environment: EnvironmentConfig, options: SimulationOptions): Promise<InitResult> {
     if (this.worker) {
-      const res = await this.request({ type: 'init', id: this.nextId++, world, params, environment, options });
+      const res = await this.request({ type: 'init', id: this.nextId++, disaster, world, params, environment, options });
       if (res.type !== 'ready') throw new Error('Unexpected worker response');
-      return { dt: res.dt, crestTimes: res.crestTimes, snapshot: res.snapshot };
+      return { dt: res.dt, markers: res.markers, snapshot: res.snapshot };
     }
-    this.fallback = new TsunamiSimulation(world, params, environment, options);
+    this.fallback = getDisasterModule(disaster).createSimulation(world, params, environment, options);
     this.fallback.metrics();
-    return { dt: this.fallback.dt, crestTimes: this.fallback.schedule.crestTimes, snapshot: this.fallback.snapshot() };
+    return { dt: this.fallback.dt, markers: this.fallback.markers, snapshot: this.fallback.snapshot() };
   }
 
   async advance(seconds: number): Promise<SimSnapshot> {

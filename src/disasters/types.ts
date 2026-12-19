@@ -8,7 +8,7 @@ export type DisasterId = 'tsunami' | 'tornado' | 'hurricane' | 'earthquake' | 'w
 export interface ParamDef {
   key: string;
   label: string;
-  group: 'wave' | 'environment' | 'structure' | 'simulation';
+  group: 'storm' | 'wave' | 'environment' | 'structure' | 'simulation';
   /** Which config object the value lives in. */
   target: 'params' | 'environment';
   kind: 'number' | 'select' | 'boolean';
@@ -42,8 +42,28 @@ export interface SimulationOptions {
 export type SimEvent =
   | { type: 'wave'; index: number; time: number }
   | { type: 'landfall'; time: number }
+  /** Named stage of the disaster, e.g. the eyewall arriving. */
+  | { type: 'phase'; label: string; tone: 'info' | 'warn' | 'danger'; time: number }
   | { type: 'collapse'; buildingId: number; time: number; x: number; z: number }
   | { type: 'completed'; time: number };
+
+/** Labelled instant shown on the timeline. */
+export interface TimelineMarker {
+  time: number;
+  label: string;
+}
+
+/** Weather over the domain at the snapshot time, used by weather visuals and audio. */
+export interface WeatherState {
+  /** Sustained wind components along x and z (m/s). */
+  windX: number;
+  windZ: number;
+  gust: number;
+  /** Rain intensity relative to a 60 mm/h downpour, 0..1. */
+  rain: number;
+  /** Mean sea level relative to still water (m). */
+  seaLevel: number;
+}
 
 /** Packed per-frame state transferred from the simulation (worker) to the renderer. */
 export interface SimSnapshot {
@@ -56,7 +76,7 @@ export interface SimSnapshot {
   maxDepth: Float32Array | null;
   /** Damage index per building (0..1). */
   buildingDamage: Float32Array;
-  /** 0 standing, 1 affected (wet), 2 uprooted. */
+  /** 0 standing, 1 affected, 2 uprooted and carried by the water, 3 blown down in place. */
   treeState: Uint8Array;
   /** 0 parked, 1 displaced. */
   vehicleState: Uint8Array;
@@ -64,6 +84,8 @@ export interface SimSnapshot {
   floating: Float32Array;
   floatingCount: number;
   metrics: SimMetrics | null;
+  /** Null for disasters without their own weather. */
+  weather: WeatherState | null;
   newSeries: SeriesPoint[];
   events: SimEvent[];
   /** Wall-clock ms spent stepping physics for this snapshot. */
@@ -72,17 +94,25 @@ export interface SimSnapshot {
 
 export interface DisasterSimulation {
   readonly time: number;
+  /** Fixed internal time step (s). */
+  readonly dt: number;
+  readonly markers: TimelineMarker[];
   /** Advance by `seconds` of simulated time using fixed internal steps. */
   advance(seconds: number): void;
+  /** Current metrics (computed on demand). */
+  metrics(): SimMetrics;
   snapshot(): SimSnapshot;
   dispose(): void;
 }
 
+/** Every module's parameters are a flat set of numbers, so UI and persistence stay generic. */
+export type ParamValues = Record<string, number>;
+
 /**
- * Contract every disaster module implements. The tsunami module is the first implementation;
- * future modules (tornado, earthquake, ...) plug into the same registry, UI and analytics.
+ * Contract every disaster module implements. Modules plug into the same registry, worker,
+ * UI, persistence and analytics (see `modules.ts`).
  */
-export interface DisasterModule<P> {
+export interface DisasterModule<P extends ParamValues = ParamValues> {
   id: DisasterId;
   name: string;
   tagline: string;
@@ -90,6 +120,11 @@ export interface DisasterModule<P> {
   defaultParams: P;
   paramDefs: ParamDef[];
   presets: Preset<P>[];
+  defaultPresetId: string;
+  /** Heading of the 'wave' parameter group. */
+  waveGroupTitle: string;
+  /** Short description of a parameter set, for saved scenarios and runs. */
+  summarize(params: P): string;
   /** Clamps/repairs parameters so the simulation stays numerically stable. */
   sanitize(params: P, environment: EnvironmentConfig): P;
   createSimulation(world: SimWorld, params: P, environment: EnvironmentConfig, options: SimulationOptions): DisasterSimulation;

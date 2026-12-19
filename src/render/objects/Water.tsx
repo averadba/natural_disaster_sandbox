@@ -46,6 +46,7 @@ export function Water({ simWorld, atmosphere, quality, turbulence, oceanDepth }:
     return g;
   }, [half, dx]);
   const lastVersion = useRef(-1);
+  const ocean = useRef<THREE.Mesh>(null);
 
   useEffect(() => () => texture.dispose(), [texture]);
   useEffect(() => () => material.dispose(), [material]);
@@ -67,6 +68,8 @@ export function Water({ simWorld, atmosphere, quality, turbulence, oceanDepth }:
     material.uniforms.uTime.value = t;
     oceanMaterial.uniforms.uTime.value = t;
     const snap = runtime.snapshot;
+    // The unsimulated ocean follows storm surge so no step appears at the domain edge.
+    if (ocean.current) ocean.current.position.y = (snap?.weather?.seaLevel ?? 0) - 0.05;
     if (snap && snap.n === n && runtime.snapshotVersion !== lastVersion.current) {
       lastVersion.current = runtime.snapshotVersion;
       (texture.image.data as Float32Array).set(snap.field);
@@ -81,7 +84,7 @@ export function Water({ simWorld, atmosphere, quality, turbulence, oceanDepth }:
   return (
     <group>
       <mesh geometry={geometry} material={material} name="water" renderOrder={2} frustumCulled={false} />
-      <mesh geometry={oceanGeometry} material={oceanMaterial} position={[0, -0.05, 0]} renderOrder={1} />
+      <mesh ref={ocean} geometry={oceanGeometry} material={oceanMaterial} position={[0, -0.05, 0]} renderOrder={1} />
     </group>
   );
 }

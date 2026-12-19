@@ -36,7 +36,13 @@ metrics. A disaster module (`src/disasters/types.ts → DisasterModule`) declare
   `advance(seconds)` (fixed internal steps), `snapshot()` (fields, events, metrics) and
   `dispose()`.
 
-The registry (`src/disasters/registry.ts`) lists all modules; non-tsunami entries are
+`src/disasters/shared/CoastalSimulation.ts` is the common base for coastal disasters: it runs
+water, damage, debris and analytics. Tsunami and hurricane subclass it and add boundary
+forcing, events and, for the hurricane, wind, rain and surge through `beforeStep` and
+`applyExtraDamage`. `src/disasters/modules.ts` maps disaster ids to implementations for the
+worker, stores, persistence and UI.
+
+The registry (`src/disasters/registry.ts`) lists all disasters; unimplemented entries are
 present as *planned* placeholders so the menu shows the roadmap without pretending they
 work. Adding a disaster means adding a module directory and a registry entry; the
 worker, controller, analytics panel and persistence are generic over `SimSnapshot` and

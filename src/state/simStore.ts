@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { TimelineMarker } from '../disasters/types';
 import type { SimMetrics, SeriesPoint } from '../engine/analytics/metrics';
 
 export type SimStatus = 'generating' | 'ready' | 'running' | 'paused' | 'completed' | 'error';
@@ -16,7 +17,7 @@ interface SimState {
   duration: number;
   metrics: SimMetrics | null;
   series: SeriesPoint[];
-  crestTimes: number[];
+  markers: TimelineMarker[];
   dt: number;
   error: string | null;
   worldVersion: number;
@@ -39,7 +40,7 @@ export const useSim = create<SimState>((set) => ({
   duration: 480,
   metrics: null,
   series: [],
-  crestTimes: [],
+  markers: [],
   dt: 0,
   error: null,
   worldVersion: 0,

@@ -38,8 +38,8 @@ export function CompareModal({ onClose }: { onClose: () => void }) {
   const merged = useMemo(() => {
     if (!ra || !rb) return [];
     const map = new Map<number, Record<string, number>>();
-    for (const p of ra.series) map.set(Math.round(p.t), { t: Math.round(p.t), A: p[metric] });
-    for (const p of rb.series) map.set(Math.round(p.t), { ...(map.get(Math.round(p.t)) ?? { t: Math.round(p.t) }), B: p[metric] });
+    for (const p of ra.series) map.set(Math.round(p.t), { t: Math.round(p.t), A: p[metric] ?? 0 });
+    for (const p of rb.series) map.set(Math.round(p.t), { ...(map.get(Math.round(p.t)) ?? { t: Math.round(p.t) }), B: p[metric] ?? 0 });
     return [...map.values()].sort((x, y) => x.t - y.t);
   }, [ra, rb, metric]);
 
@@ -137,11 +137,13 @@ export function CompareModal({ onClose }: { onClose: () => void }) {
 
 function paramDiffs(a: SavedRun, b: SavedRun): string[] {
   const out: string[] = [];
+  if (a.scenario.disaster !== b.scenario.disaster) out.push(`disaster: ${a.scenario.disaster} → ${b.scenario.disaster}`);
   const cmp = (label: string, x: unknown, y: unknown) => {
     if (JSON.stringify(x) !== JSON.stringify(y)) out.push(`${label}: ${String(x)} → ${String(y)}`);
   };
   for (const k of Object.keys(a.scenario.environment) as (keyof typeof a.scenario.environment)[]) cmp(k, a.scenario.environment[k], b.scenario.environment[k]);
-  for (const k of Object.keys(a.scenario.params) as (keyof typeof a.scenario.params)[]) cmp(k, a.scenario.params[k], b.scenario.params[k]);
+  // Different disasters have different parameters, so only like-for-like runs are compared.
+  if (a.scenario.disaster === b.scenario.disaster) for (const k of Object.keys(a.scenario.params)) cmp(k, a.scenario.params[k], b.scenario.params[k]);
   cmp('grid', a.scenario.waterGrid, b.scenario.waterGrid);
   return out;
 }

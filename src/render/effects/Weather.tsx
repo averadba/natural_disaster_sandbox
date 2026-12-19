@@ -4,43 +4,60 @@ import * as THREE from 'three';
 import type { SimWorld } from '../../engine/environment/rasterize';
 import { runtime } from '../../simulation/runtime';
 
-/** Rain streaks around the camera (stormy weather only). Visual effect. */
+const FALL_SPEED = 60;
+
+/**
+ * Rain streaks around the camera. Uses the simulated storm's rain intensity and wind when
+ * the disaster provides them; otherwise steady vertical rain. Visual effect only.
+ */
 export function Rain({ density }: { density: number }) {
   const count = Math.round(7000 * density);
   const { geometry, material } = useMemo(() => {
     const g = new THREE.BufferGeometry();
-    const pos = new Float32Array(count * 3);
+    const pos = new Float32Array(count * 6);
+    const tail = new Float32Array(count * 2);
     for (let i = 0; i < count; i++) {
-      pos[i * 3] = (Math.random() - 0.5) * 400;
-      pos[i * 3 + 1] = Math.random() * 200;
-      pos[i * 3 + 2] = (Math.random() - 0.5) * 400;
+      const p = [(Math.random() - 0.5) * 400, Math.random() * 200, (Math.random() - 0.5) * 400];
+      pos.set(p, i * 6);
+      pos.set(p, i * 6 + 3);
+      tail[i * 2 + 1] = 1;
     }
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('aTail', new THREE.BufferAttribute(tail, 1));
     const m = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uCam: { value: new THREE.Vector3() } },
+      uniforms: { uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uDrift: { value: new THREE.Vector2() }, uWind: { value: new THREE.Vector2() }, uOpacity: { value: 0 } },
       vertexShader: `
-        uniform float uTime; uniform vec3 uCam;
+        uniform float uTime; uniform vec3 uCam; uniform vec2 uDrift; uniform vec2 uWind;
+        attribute float aTail;
+        varying float vFade;
         void main() {
           vec3 p = position;
-          p.y = mod(p.y - uTime * 60.0, 200.0);
-          p.xz = mod(p.xz - uCam.xz + 200.0, 400.0) - 200.0 + uCam.xz;
-          p.y += uCam.y - 100.0;
-          vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          gl_PointSize = clamp(220.0 / -mv.z, 1.0, 3.0);
-          gl_Position = projectionMatrix * mv;
+          p.y = mod(p.y - uTime * ${FALL_SPEED.toFixed(1)} - uCam.y + 100.0, 200.0) - 100.0 + uCam.y;
+          p.xz = mod(p.xz + uDrift - uCam.xz + 200.0, 400.0) - 200.0 + uCam.xz;
+          p -= vec3(uWind.x, -${FALL_SPEED.toFixed(1)}, uWind.y) * 0.04 * aTail;
+          vFade = 1.0 - 0.8 * aTail;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
         }`,
-      fragmentShader: `void main() { gl_FragColor = vec4(0.75, 0.8, 0.88, 0.45); }`,
+      fragmentShader: `
+        uniform float uOpacity; varying float vFade;
+        void main() { gl_FragColor = vec4(0.75, 0.8, 0.88, uOpacity * vFade); }`,
       transparent: true,
       depthWrite: false,
     });
     return { geometry: g, material: m };
   }, [count]);
   useEffect(() => () => { geometry.dispose(); material.dispose(); }, [geometry, material]);
-  useFrame((state) => {
-    material.uniforms.uTime.value = state.clock.elapsedTime;
-    (material.uniforms.uCam.value as THREE.Vector3).copy(state.camera.position);
+  useFrame((state, delta) => {
+    const weather = runtime.snapshot?.weather;
+    const u = material.uniforms;
+    const wind = u.uWind.value as THREE.Vector2;
+    wind.set(weather?.windX ?? 0, weather?.windZ ?? 0);
+    (u.uDrift.value as THREE.Vector2).addScaledVector(wind, Math.min(delta, 0.1));
+    u.uTime.value = state.clock.elapsedTime;
+    u.uOpacity.value = 0.6 * Math.sqrt(weather ? weather.rain : 1);
+    (u.uCam.value as THREE.Vector3).copy(state.camera.position);
   });
-  return <points geometry={geometry} material={material} frustumCulled={false} />;
+  return <lineSegments geometry={geometry} material={material} frustumCulled={false} renderOrder={3} />;
 }
 
 /**

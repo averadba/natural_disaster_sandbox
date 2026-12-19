@@ -1,15 +1,15 @@
 import type { EnvironmentConfig } from '../engine/environment/types';
 import type { SimWorld } from '../engine/environment/rasterize';
-import type { SimSnapshot, SimulationOptions } from '../disasters/types';
-import type { TsunamiParams } from '../disasters/tsunami/params';
+import type { ActiveDisasterId } from '../disasters/modules';
+import type { ParamValues, SimSnapshot, SimulationOptions, TimelineMarker } from '../disasters/types';
 
 export type WorkerRequest =
-  | { type: 'init'; id: number; world: SimWorld; params: TsunamiParams; environment: EnvironmentConfig; options: SimulationOptions }
+  | { type: 'init'; id: number; disaster: ActiveDisasterId; world: SimWorld; params: ParamValues; environment: EnvironmentConfig; options: SimulationOptions }
   | { type: 'advance'; id: number; seconds: number }
   | { type: 'dispose'; id: number };
 
 export type WorkerResponse =
-  | { type: 'ready'; id: number; dt: number; crestTimes: number[]; snapshot: SimSnapshot }
+  | { type: 'ready'; id: number; dt: number; markers: TimelineMarker[]; snapshot: SimSnapshot }
   | { type: 'snapshot'; id: number; snapshot: SimSnapshot }
   | { type: 'disposed'; id: number }
   | { type: 'error'; id: number; message: string };

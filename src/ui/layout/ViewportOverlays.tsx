@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Layers, Loader2, X } from 'lucide-react';
+import { AlertTriangle, ArrowUp, Layers, Loader2, X } from 'lucide-react';
 import { useUi, type OverlayMode } from '../../state/uiStore';
 import { useSim } from '../../state/simStore';
+import { useConfig } from '../../state/configStore';
+import { stormCategory } from '../../disasters/hurricane/storm';
 import { useSettings } from '../../state/settingsStore';
 import { renderStats } from '../../render/camera/cameraBridge';
 import { turboCss } from '../../render/overlays/colormaps';
@@ -179,12 +181,33 @@ function Toasts() {
   );
 }
 
+/** Live storm conditions; the arrow points inland for onshore wind. */
+function StormReadout() {
+  const storm = useSim((s) => s.metrics?.storm);
+  const maxWind = useConfig((s) => s.params.maxWind);
+  if (!storm) return null;
+  const share = storm.windSpeed > 1 ? storm.onshoreWind / storm.windSpeed : 0;
+  const direction = storm.windSpeed < 8 ? 'calm' : share > 0.4 ? 'onshore' : share < -0.4 ? 'offshore' : 'along the coast';
+  return (
+    <div className="glass absolute left-3 top-14 rounded-lg px-3 py-2 text-[11px] text-slate-300" data-testid="storm-readout">
+      <div className="font-semibold text-white">{stormCategory(maxWind)}</div>
+      <div className="flex items-center gap-1">
+        {direction === 'onshore' && <ArrowUp size={11} className="text-amber-300" />}
+        {direction === 'offshore' && <ArrowUp size={11} className="rotate-180 text-accent-300" />}
+        Wind {storm.windSpeed.toFixed(0)} m/s, {direction}
+      </div>
+      <div>Eye {storm.eyeDistance.toFixed(0)} km away</div>
+    </div>
+  );
+}
+
 export function ViewportOverlays() {
   const status = useSim((s) => s.status);
   const error = useSim((s) => s.error);
   return (
     <div className="pointer-events-none absolute inset-0">
       <OverlayMenu />
+      <StormReadout />
       <Diagnostics />
       <Toasts />
       <Legend />

@@ -30,6 +30,9 @@ export interface SolverOptions {
   blockDrag?: number;
 }
 
+/** Wind stress is ignored on films thinner than this (m). */
+const WIND_MIN_DEPTH = 0.02;
+
 /** Offshore boundary forcing: water-surface elevation (m) at position x (m) and time t (s). */
 export type BoundaryForcing = (x: number, t: number) => number;
 
@@ -55,6 +58,11 @@ export class ShallowWaterSolver {
   /** Initial still-water depth (also used by radiation boundaries). */
   readonly restDepth: Float32Array;
   time = 0;
+  /** Quasi-steady mean sea level imposed at the open boundaries, e.g. storm surge + tide (m). */
+  seaLevel = 0;
+  /** Kinematic wind stress τ/ρ_water on the surface along x and z (m²/s²). */
+  windStressX = 0;
+  windStressZ = 0;
   boundaryInflow = 0;
   boundaryOutflow = 0;
 
@@ -144,6 +152,9 @@ export class ShallowWaterSolver {
     const eps = SOLVER_DRY_EPS;
     const n1 = n + 1;
     const half = (n * dx) / 2;
+    const sea = this.seaLevel;
+    const windX = this.windStressX * dt;
+    const windZ = this.windStressZ * dt;
 
     // --- Momentum: x faces ---
     for (let j = 0; j < n; j++) {
@@ -172,7 +183,7 @@ export class ShallowWaterSolver {
         const qb = theta * q0 + (1 - theta) * 0.5 * (qx[f - 1] + qx[f + 1]);
         const nn = 0.5 * (m2[l] + m2[r]);
         const denom = 1 + (g * dt * nn * Math.abs(q0)) / Math.pow(hf, 7 / 3) + dt * kb * Math.max(bl, br);
-        let q = (qb - g * hf * dt * ((etaR - etaL) / dx)) / denom;
+        let q = (qb - g * hf * dt * ((etaR - etaL) / dx) + (hf > WIND_MIN_DEPTH ? windX : 0)) / denom;
         const cap = vmax * hf;
         if (q > cap) q = cap;
         else if (q < -cap) q = -cap;
@@ -203,7 +214,7 @@ export class ShallowWaterSolver {
         const qb = theta * q0 + (1 - theta) * 0.5 * (qz[f - n] + qz[f + n]);
         const nn = 0.5 * (m2[s] + m2[nC]);
         const denom = 1 + (g * dt * nn * Math.abs(q0)) / Math.pow(hf, 7 / 3) + dt * kb * Math.max(bs, bn);
-        let q = (qb - g * hf * dt * ((etaN - etaS) / dx)) / denom;
+        let q = (qb - g * hf * dt * ((etaN - etaS) / dx) + (hf > WIND_MIN_DEPTH ? windZ : 0)) / denom;
         const cap = vmax * hf;
         if (q > cap) q = cap;
         else if (q < -cap) q = -cap;
@@ -213,8 +224,9 @@ export class ShallowWaterSolver {
 
     // --- Boundaries ---
     const tNext = this.time + dt;
-    // Offshore (south, j = 0): Flather-type condition q = c·(2·η_in − η) admits the
-    // incoming wave while letting reflected waves radiate out of the domain.
+    // Offshore (south, j = 0): Flather-type condition q = c·(2·η_in + η_sea − η) admits the
+    // incoming wave while letting reflected waves radiate out of the domain. The slowly
+    // varying mean level η_sea is not doubled: at rest the domain settles to η = η_sea.
     for (let i = 0; i < n; i++) {
       const k = i;
       const d0 = this.restDepth[k];
@@ -225,8 +237,8 @@ export class ShallowWaterSolver {
       const c = Math.sqrt(g * d0);
       const x = -half + (i + 0.5) * dx;
       const etaIn = forcing(x, tNext);
-      let q = c * (2 * etaIn - (bed[k] + h[k]));
-      const cap = vmax * Math.max(0.5, d0 + etaIn);
+      let q = c * (2 * etaIn + sea - (bed[k] + h[k]));
+      const cap = vmax * Math.max(0.5, d0 + etaIn + sea);
       if (q > cap) q = cap;
       else if (q < -cap) q = -cap;
       qzN[i] = q;
@@ -239,8 +251,8 @@ export class ShallowWaterSolver {
       const kE = j * n + n - 1;
       const dW = this.restDepth[kW];
       const dE = this.restDepth[kE];
-      qxN[j * n1] = dW > 0.5 ? -Math.sqrt(g * dW) * (bed[kW] + h[kW]) : 0;
-      qxN[j * n1 + n] = dE > 0.5 ? Math.sqrt(g * dE) * (bed[kE] + h[kE]) : 0;
+      qxN[j * n1] = dW > 0.5 ? -Math.sqrt(g * dW) * (bed[kW] + h[kW] - sea) : 0;
+      qxN[j * n1 + n] = dE > 0.5 ? Math.sqrt(g * dE) * (bed[kE] + h[kE] - sea) : 0;
     }
 
     // --- Positivity limiter: scale outgoing fluxes of cells that would go negative ---

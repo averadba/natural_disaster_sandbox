@@ -61,6 +61,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
   const atm = useSettings((s) => s.atmosphere);
   const setAtm = useSettings((s) => s.setAtmosphere);
   const resetConfig = useConfig((s) => s.resetDefaults);
+  const disaster = useConfig((s) => s.disaster);
   const hour = Math.floor(atm.timeOfDay);
   const minutes = Math.round((atm.timeOfDay - hour) * 60);
   return (
@@ -69,8 +70,9 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
         <div className="space-y-3">
           <div className="label">Environment & atmosphere</div>
           <Slider label="Time of day" value={atm.timeOfDay} min={5} max={20} step={0.25} onChange={(v) => setAtm({ timeOfDay: v })} format={() => `${hour.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`} />
-          <Select label="Weather" value={atm.weather} options={[{ value: 'clear', label: 'Clear skies' }, { value: 'cloudy', label: 'Cloudy' }, { value: 'stormy', label: 'Stormy (rain)' }]} onChange={(v) => setAtm({ weather: v })} />
+          <Select label="Weather" disabled={disaster === 'hurricane'} value={disaster === 'hurricane' ? 'stormy' : atm.weather} options={[{ value: 'clear', label: 'Clear skies' }, { value: 'cloudy', label: 'Cloudy' }, { value: 'stormy', label: 'Stormy (rain)' }]} onChange={(v) => setAtm({ weather: v })} />
           <Slider label="Fog density" value={atm.fogDensity} min={0} max={1} step={0.05} onChange={(v) => setAtm({ fogDensity: v })} format={(v) => `${Math.round(v * 100)}%`} />
+          {disaster === 'hurricane' && <p className="text-[11px] text-slate-500">Hurricanes always use stormy skies; rain follows the simulated storm.</p>}
           <p className="text-[11px] text-slate-500">Sun direction follows the time of day.</p>
         </div>
         <div className="space-y-3">

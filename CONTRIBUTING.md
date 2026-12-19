@@ -41,7 +41,7 @@ CI runs the same steps (`.github/workflows/deploy.yml`).
 1. Create `src/disasters/<id>/` with params, presets, `sanitize`, and a
    `DisasterSimulation` implementation.
 2. Export a `DisasterModule` and mark it `available: true` in `src/disasters/registry.ts`.
-3. Wire it into the worker's module lookup.
+3. Add it to the lookup in `src/disasters/modules.ts` (used by the worker, stores and UI).
 4. Add unit tests for stability, determinism and monotonic responses.
 5. Document the model in `SIMULATION_MODEL.md`.
 

@@ -1,5 +1,7 @@
 import type { EnvironmentConfig } from '../engine/environment/types';
-import { DEFAULT_ENVIRONMENT, DEFAULT_TSUNAMI_PARAMS, TSUNAMI_PARAM_DEFS, sanitizeEnvironment, sanitizeTsunamiParams, type TsunamiParams } from '../disasters/tsunami/params';
+import { DEFAULT_ENVIRONMENT, sanitizeEnvironment } from '../disasters/shared/environment';
+import { getDisasterModule, isActiveDisaster, type ActiveDisasterId } from '../disasters/modules';
+import type { ParamValues } from '../disasters/types';
 import type { SimMetrics, SeriesPoint } from '../engine/analytics/metrics';
 import { ENVIRONMENTS } from '../engine/environment/generate';
 import { loadJSON, saveJSON, STORAGE_KEYS } from './storage';
@@ -7,17 +9,17 @@ import { loadJSON, saveJSON, STORAGE_KEYS } from './storage';
 /** Bump when the scenario JSON format changes incompatibly. */
 export const SCENARIO_SCHEMA_VERSION = 1;
 /** Bump when simulation behaviour changes so saved runs can be flagged as produced by an older model. */
-export const SIMULATION_VERSION = '0.2.0';
+export const SIMULATION_VERSION = '0.3.0';
 
 export interface Scenario {
   schemaVersion: number;
   simulationVersion: string;
   id: string;
   name: string;
-  disaster: 'tsunami';
+  disaster: ActiveDisasterId;
   createdAt: string;
   environment: EnvironmentConfig;
-  params: TsunamiParams;
+  params: ParamValues;
   /** Water grid resolution used (affects results). */
   waterGrid: number;
 }
@@ -46,13 +48,13 @@ export function makeId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export function createScenario(name: string, environment: EnvironmentConfig, params: TsunamiParams, waterGrid: number): Scenario {
+export function createScenario(name: string, disaster: ActiveDisasterId, environment: EnvironmentConfig, params: ParamValues, waterGrid: number): Scenario {
   return {
     schemaVersion: SCENARIO_SCHEMA_VERSION,
     simulationVersion: SIMULATION_VERSION,
     id: makeId(),
     name: name.trim().slice(0, 80) || 'Untitled scenario',
-    disaster: 'tsunami',
+    disaster,
     createdAt: new Date().toISOString(),
     environment,
     params,
@@ -70,19 +72,21 @@ export function validateScenario(input: unknown): ValidationResult<Scenario> {
   const errors: string[] = [];
   if (!isObj(input)) return { ok: false, errors: ['Scenario must be a JSON object.'] };
   if (input.schemaVersion !== SCENARIO_SCHEMA_VERSION) errors.push(`Unsupported schemaVersion ${String(input.schemaVersion)} (expected ${SCENARIO_SCHEMA_VERSION}).`);
-  if (input.disaster !== 'tsunami') errors.push('Only "tsunami" scenarios are supported.');
+  const disaster = isActiveDisaster(input.disaster) ? input.disaster : null;
+  if (!disaster) errors.push(`Unsupported disaster "${String(input.disaster)}".`);
   const env = input.environment;
   const params = input.params;
   if (!isObj(env)) errors.push('Missing "environment" object.');
   if (!isObj(params)) errors.push('Missing "params" object.');
-  if (errors.length) return { ok: false, errors };
+  if (!disaster || errors.length) return { ok: false, errors };
+  const mod = getDisasterModule(disaster);
   const e = env as Record<string, unknown>;
   const p = params as Record<string, unknown>;
   if (typeof e.type !== 'string' || !ENV_TYPES.includes(e.type as EnvironmentConfig['type'])) errors.push(`Unknown environment type "${String(e.type)}".`);
   if (e.surfaceType !== undefined && !SURFACES.includes(String(e.surfaceType))) errors.push(`Unknown surface type "${String(e.surfaceType)}".`);
   if (e.material !== undefined && !MATERIALS.includes(String(e.material))) errors.push(`Unknown material "${String(e.material)}".`);
   if (e.seed !== undefined && typeof e.seed !== 'string') errors.push('Environment seed must be a string.');
-  for (const def of TSUNAMI_PARAM_DEFS) {
+  for (const def of mod.paramDefs) {
     if (def.kind !== 'number') continue;
     const src = def.target === 'params' ? p : e;
     const v = src[def.key];
@@ -95,7 +99,7 @@ export function validateScenario(input: unknown): ValidationResult<Scenario> {
     ...DEFAULT_ENVIRONMENT,
     ...pick(e, Object.keys(DEFAULT_ENVIRONMENT)),
   } as EnvironmentConfig);
-  const tsunami = sanitizeTsunamiParams({ ...DEFAULT_TSUNAMI_PARAMS, ...pick(p, Object.keys(DEFAULT_TSUNAMI_PARAMS)) } as TsunamiParams, environment);
+  const values = mod.sanitize({ ...mod.defaultParams, ...pick(p, Object.keys(mod.defaultParams)) } as ParamValues, environment);
   const grid = typeof input.waterGrid === 'number' && Number.isFinite(input.waterGrid) ? Math.round(Math.min(256, Math.max(64, input.waterGrid))) : 144;
   return {
     ok: true,
@@ -105,10 +109,10 @@ export function validateScenario(input: unknown): ValidationResult<Scenario> {
       simulationVersion: typeof input.simulationVersion === 'string' ? input.simulationVersion.slice(0, 20) : SIMULATION_VERSION,
       id: typeof input.id === 'string' ? input.id.slice(0, 40) : makeId(),
       name: typeof input.name === 'string' ? input.name.slice(0, 80) : 'Imported scenario',
-      disaster: 'tsunami',
+      disaster,
       createdAt: typeof input.createdAt === 'string' ? input.createdAt.slice(0, 40) : new Date().toISOString(),
       environment,
-      params: tsunami,
+      params: values,
       waterGrid: grid,
     },
   };

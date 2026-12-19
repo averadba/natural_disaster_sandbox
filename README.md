@@ -2,19 +2,23 @@
 
 TerraForce is a fully client-side, browser-based 3D sandbox for exploring how natural
 disasters interact with terrain and the built environment. The first module is a
-**tsunami** simulation over procedurally generated coastal environments.
+**tsunami** simulation over procedurally generated coastal environments; the second is a
+**hurricane** landfall.
 
 > **Disclaimer.** TerraForce is an educational and illustrative tool. Its simulations are
 > simplified, scaled, and not validated for engineering design, emergency planning,
 > evacuation decisions, insurance, or any safety-critical use. Numbers shown in the
 > analytics panel are outputs of a simplified model, not predictions.
 
-## Features (current milestone, v0.2.0)
+## Features (current milestone, v0.3.0)
 
 - **Tsunami module** driven by a 2D shallow-water (local-inertial) solver running in a Web
   Worker: wave trains with drawback, configurable height, wavelength, direction, count,
   interval, turbulence and duration; terrain-aware run-up, inland flooding, canal
   propagation, seawall/obstacle blocking and recession.
+- **Hurricane module** on the same flood engine: a moving storm brings surge, tide, storm
+  waves, rain and wind damage. Eight scenarios range from Category 1 to Category 5, plus
+  an eye passing overhead, a slow rainmaker, high tide, a seawall and the weak side.
 - **Procedural environments** (seeded, reproducible): Coastal City, Residential Coast,
   Rural Coast. Tropical Forest, Island and Port are on the roadmap (shown as "planned").
 - **Structural damage model**: hydrostatic + drag loading versus capacity derived from
@@ -89,7 +93,7 @@ src/
   core/          math, units, seeded RNG, noise
   engine/        disaster-agnostic simulation engine (terrain, water, damage, debris,
                  environment generation, analytics)
-  disasters/     DisasterModule interface, registry, tsunami module
+  disasters/     DisasterModule interface, registry, tsunami and hurricane modules
   workers/       simulation Web Worker + message protocol
   simulation/    worker client, runtime buffers, controller
   render/        R3F scene, materials/shaders, camera, overlays, effects

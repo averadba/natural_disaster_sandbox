@@ -5,6 +5,7 @@ import type { AudioSettings } from '../state/settingsStore';
  * from filtered noise, so there are no third-party audio assets or licences involved.
  *  - ambient ocean: looping brown noise through a low-pass filter with slow swell modulation
  *  - surge rumble: intensity-driven low-frequency noise layer
+ *  - storm wind: band-passed noise driven by the hurricane's gust speed
  *  - impacts / collapses: short band-passed noise bursts with exponential decay
  */
 export class AudioEngine {
@@ -13,6 +14,8 @@ export class AudioEngine {
   private ambientGain: GainNode | null = null;
   private fxGain: GainNode | null = null;
   private rumbleGain: GainNode | null = null;
+  private windGain: GainNode | null = null;
+  private windFilter: BiquadFilterNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private settings: AudioSettings = { master: 0.7, ambient: 0.6, effects: 0.8, muted: true };
   private lastFx = 0;
@@ -66,6 +69,19 @@ export class AudioEngine {
     rumble.connect(rlp).connect(this.rumbleGain);
     this.rumbleGain.gain.value = 0;
     rumble.start();
+
+    // Storm wind: band-passed noise whose pitch rises with gust strength.
+    const wind = ctx.createBufferSource();
+    wind.buffer = this.noiseBuffer;
+    wind.loop = true;
+    wind.playbackRate.value = 1.7;
+    this.windFilter = ctx.createBiquadFilter();
+    this.windFilter.type = 'bandpass';
+    this.windFilter.Q.value = 1.2;
+    this.windGain = ctx.createGain();
+    this.windGain.gain.value = 0;
+    wind.connect(this.windFilter).connect(this.windGain).connect(this.master);
+    wind.start();
     this.apply();
   }
 
@@ -101,6 +117,14 @@ export class AudioEngine {
   setIntensity(v: number): void {
     if (!this.ctx || !this.rumbleGain) return;
     this.rumbleGain.gain.setTargetAtTime(Math.min(1, v) * 0.9 * this.settings.effects, this.ctx.currentTime, 0.6);
+  }
+
+  /** 0..1 gust strength drives the storm wind layer. */
+  setWind(v: number): void {
+    if (!this.ctx || !this.windGain || !this.windFilter) return;
+    const t = this.ctx.currentTime;
+    this.windGain.gain.setTargetAtTime(Math.min(1, v) ** 2 * 1.6 * this.settings.ambient, t, 0.8);
+    this.windFilter.frequency.setTargetAtTime(250 + 650 * Math.min(1, v), t, 0.8);
   }
 
   /** Short noise burst. kind: 'impact' (water slam) or 'collapse' (structural crunch). */

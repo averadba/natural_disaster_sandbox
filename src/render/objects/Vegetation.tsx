@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { TreeKind, World } from '../../engine/environment/types';
 import { runtime } from '../../simulation/runtime';
+import { applyWindSway, createSwayUniforms } from '../materials/windSway';
 import { broadleafCrown, coniferCrown, palmCrown, trunkGeometry } from './geometries';
 
 const CROWN_COLORS: Record<TreeKind, number[]> = {
@@ -20,13 +21,18 @@ interface Props {
 export function Vegetation({ world, castShadow }: Props) {
   const trees = world.trees;
   const geoms = useMemo(() => ({ trunk: trunkGeometry(), broadleaf: broadleafCrown(), conifer: coniferCrown(), palm: palmCrown() }), []);
+  const sway = useMemo(() => createSwayUniforms(), []);
   const mats = useMemo(
-    () => ({
+    () => {
+      const m = {
       trunk: new THREE.MeshStandardMaterial({ color: 0x5a4330, roughness: 1 }),
       crown: new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }),
       palm: new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide }),
-    }),
-    [],
+      };
+      Object.values(m).forEach((mat) => applyWindSway(mat, sway));
+      return m;
+    },
+    [sway],
   );
   useEffect(() => () => { Object.values(geoms).forEach((g) => g.dispose()); Object.values(mats).forEach((m) => m.dispose()); }, [geoms, mats]);
 
@@ -45,6 +51,10 @@ export function Vegetation({ world, castShadow }: Props) {
       crowns[k].castShadow = castShadow;
     });
     trunk.castShadow = castShadow;
+    // Geometries are shared between meshes of one component only, so instance data can live on them.
+    const baseY = (ids: number[]) => new THREE.InstancedBufferAttribute(Float32Array.from(ids.length ? ids : [0], (i) => trees[i]?.baseY ?? 0), 1);
+    geoms.trunk.setAttribute('aBaseY', baseY(trees.map((_, i) => i)));
+    (Object.keys(crowns) as TreeKind[]).forEach((k) => geoms[k].setAttribute('aBaseY', baseY(byKind[k])));
     return { trunk, crowns, byKind };
   }, [trees, geoms, mats, castShadow]);
 
@@ -57,7 +67,27 @@ export function Vegetation({ world, castShadow }: Props) {
   const place = useMemo(() => {
     const m = new THREE.Matrix4();
     const c = new THREE.Color();
-    return (i: number, visible: boolean, lean: number) => {
+    const down = new THREE.Vector3();
+    const up = new THREE.Vector3(0, 1, 0);
+    const q = new THREE.Quaternion();
+    /** Lays a blown-down tree on the ground, pointing along (dx, dz) with some scatter. */
+    const fell = (i: number, heading: number) => {
+      const t = trees[i];
+      const a = heading + Math.sin(i * 12.9) * 0.4;
+      down.set(Math.sin(a), 0.06, Math.cos(a)).normalize();
+      q.setFromUnitVectors(up, down);
+      const palm = t.kind === 'palm';
+      const trunkH = palm ? t.height * 0.92 : t.height * 0.45;
+      const width = palm ? 1.4 : 1.8;
+      m.compose(new THREE.Vector3(t.x, t.baseY + 0.3, t.z), q, new THREE.Vector3(width, trunkH, width));
+      meshes.trunk.setMatrixAt(i, m);
+      const along = palm ? trunkH : t.kind === 'conifer' ? t.height * 0.3 : t.height * 0.62;
+      const size = palm ? [0.42, 0.42, 0.42] : t.kind === 'conifer' ? [0.4, 0.75, 0.4] : [0.55, 0.62, 0.55];
+      m.compose(new THREE.Vector3(t.x + down.x * along, t.baseY + 0.3 + (palm ? 0 : t.height * 0.12), t.z + down.z * along), q, new THREE.Vector3(size[0] * t.height, size[1] * t.height, size[2] * t.height));
+      meshes.crowns[t.kind].setMatrixAt(crownSlot[i], m);
+    };
+    return (i: number, visible: boolean, lean: number, fallHeading: number | null = null) => {
+      if (fallHeading !== null) return fell(i, fallHeading);
       const t = trees[i];
       const s = visible ? 1 : 0;
       const trunkH = t.kind === 'palm' ? t.height * 0.92 : t.height * 0.45;
@@ -106,8 +136,11 @@ export function Vegetation({ world, castShadow }: Props) {
   }, [place, meshes, trees]);
 
   const last = useRef<Uint8Array | null>(null);
-  useFrame(() => {
+  useFrame((state) => {
     const snap = runtime.snapshot;
+    const wind = snap?.weather;
+    sway.uTime.value = state.clock.elapsedTime;
+    sway.uWind.value.set(wind?.windX ?? 0, wind?.windZ ?? 0);
     if (!snap || snap.treeState.length !== trees.length || snap.treeState === last.current) return;
     const prev = last.current;
     last.current = snap.treeState;
@@ -116,7 +149,7 @@ export function Vegetation({ world, castShadow }: Props) {
       const s = snap.treeState[i];
       if (prev && prev[i] === s) continue;
       if (!prev && s === 0) continue;
-      place(i, s !== 2, s === 1 ? 0.12 : 0);
+      place(i, s !== 2, s === 1 ? 0.12 : 0, s === 3 ? Math.atan2(wind?.windX ?? 0, wind?.windZ ?? 1) : null);
       dirty = true;
     }
     if (!prev) {

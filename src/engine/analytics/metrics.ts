@@ -3,6 +3,26 @@ import { ZONES, type SimBuilding } from '../environment/rasterize';
 import { BUILDING_TYPES, MATERIALS } from '../environment/types';
 import { damageState, DamageState } from '../damage/damageModel';
 
+/** Storm conditions and wind impact (hurricane module only). */
+export interface StormMetrics {
+  /** Sustained wind speed over the domain (m/s). */
+  windSpeed: number;
+  gust: number;
+  peakGust: number;
+  /** Onshore (+) / offshore (−) sustained wind component (m/s). */
+  onshoreWind: number;
+  /** Mean sea level relative to still water: surge + pressure + tide (m). */
+  seaLevel: number;
+  peakSeaLevel: number;
+  /** Represented rain rate (mm/h) and storm total so far (mm). */
+  rainRate: number;
+  rainTotal: number;
+  /** Distance from the coast to the storm centre (km). */
+  eyeDistance: number;
+  /** Buildings with at least minor damage attributable to wind. */
+  buildingsWindDamaged: number;
+}
+
 /** Aggregate impact statistics derived directly from simulation state. */
 export interface SimMetrics {
   time: number;
@@ -46,6 +66,8 @@ export interface SimMetrics {
   zones: { name: string; floodedPct: number; buildings: number; buildingsDamaged: number }[];
   /** Farthest z (m) of significantly raised water — used by the wave-following camera. */
   frontZ: number;
+  /** Absent in runs saved before storms were supported. */
+  storm?: StormMetrics | null;
 }
 
 export interface SeriesPoint {
@@ -58,6 +80,10 @@ export interface SeriesPoint {
   maxVelocity: number;
   meanVelocity: number;
   inland: number;
+  windSpeed?: number;
+  gust?: number;
+  seaLevel?: number;
+  rainTotal?: number;
 }
 
 export interface MetricsInput {
@@ -80,10 +106,43 @@ export interface MetricsInput {
   debrisActive: number;
   frontThreshold: number;
   previous?: Pick<SimMetrics, 'peakFloodedArea' | 'peakMaxDepth' | 'peakInland'> | null;
+  /**
+   * When set, inland reach only counts flooding connected to the sea with a surface below
+   * this level (m), so rainwater ponds far inland are not reported as sea reach.
+   */
+  seaReachLevel?: number | null;
+  storm?: StormMetrics | null;
 }
 
 export function emptyStateCounts(): number[] {
   return [0, 0, 0, 0, 0, 0];
+}
+
+/** Marks wet cells connected to the sea whose water surface lies below `level`. */
+function seaConnected(inp: MetricsInput, level: number): Uint8Array {
+  const { n, h, bed, land } = inp;
+  const seen = new Uint8Array(n * n);
+  const stack: number[] = [];
+  for (let i = 0; i < n; i++) {
+    if (!land[i] && h[i] > WET_THRESHOLD) {
+      seen[i] = 1;
+      stack.push(i);
+    }
+  }
+  const visit = (k: number) => {
+    if (seen[k] || h[k] <= WET_THRESHOLD || bed[k] + h[k] > level) return;
+    seen[k] = 1;
+    stack.push(k);
+  };
+  while (stack.length) {
+    const k = stack.pop() as number;
+    const i = k % n;
+    if (i > 0) visit(k - 1);
+    if (i < n - 1) visit(k + 1);
+    if (k >= n) visit(k - n);
+    if (k < n * (n - 1)) visit(k + n);
+  }
+  return seen;
 }
 
 export function computeMetrics(inp: MetricsInput): SimMetrics {
@@ -101,10 +160,11 @@ export function computeMetrics(inp: MetricsInput): SimMetrics {
   const zoneLand = new Array(ZONES.length).fill(0);
   const zoneWet = new Array(ZONES.length).fill(0);
   const half = (n * dx) / 2;
+  const sea = inp.seaReachLevel != null ? seaConnected(inp, inp.seaReachLevel) : null;
   for (let k = 0; k < n * n; k++) {
     const hk = h[k];
     // Wave front: wet land, or offshore water raised above the front threshold.
-    if (hk > WET_THRESHOLD && (land[k] || inp.bed[k] + hk > inp.frontThreshold)) {
+    if (hk > WET_THRESHOLD && (!sea || sea[k]) && (land[k] || inp.bed[k] + hk > inp.frontThreshold)) {
       const z = -half + (Math.floor(k / n) + 0.5) * dx;
       if (z > frontZ) frontZ = z;
     }
@@ -117,7 +177,7 @@ export function computeMetrics(inp: MetricsInput): SimMetrics {
       depthSum += hk;
       volume += hk * cellArea;
       if (hk > maxDepth) maxDepth = hk;
-      if (shoreDist[k] > maxInland) maxInland = shoreDist[k];
+      if (shoreDist[k] > maxInland && (!sea || sea[k])) maxInland = shoreDist[k];
       const s = speed[k];
       velSum += s;
       if (s > maxVel) maxVel = s;
@@ -146,7 +206,7 @@ export function computeMetrics(inp: MetricsInput): SimMetrics {
   let treesUprooted = 0;
   for (let i = 0; i < inp.treeState.length; i++) {
     if (inp.treeState[i] >= 1) treesAffected++;
-    if (inp.treeState[i] === 2) treesUprooted++;
+    if (inp.treeState[i] >= 2) treesUprooted++;
   }
   let vehiclesDisplaced = 0;
   for (let i = 0; i < inp.vehicleState.length; i++) if (inp.vehicleState[i]) vehiclesDisplaced++;
@@ -188,6 +248,7 @@ export function computeMetrics(inp: MetricsInput): SimMetrics {
       buildingsDamaged: zoneDamaged[i],
     })),
     frontZ: Number.isFinite(frontZ) ? frontZ : -half,
+    storm: inp.storm ?? null,
   };
 }
 
@@ -201,5 +262,6 @@ export function toSeriesPoint(m: SimMetrics): SeriesPoint {
     maxVelocity: m.maxVelocity,
     meanVelocity: m.meanVelocity,
     inland: m.maxInland,
+    ...(m.storm ? { windSpeed: m.storm.windSpeed, gust: m.storm.gust, seaLevel: m.storm.seaLevel, rainTotal: m.storm.rainTotal } : {}),
   };
 }

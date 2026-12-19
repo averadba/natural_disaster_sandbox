@@ -1,7 +1,7 @@
 {
   "name": "terraforce",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "TerraForce — interactive, browser-based 3D natural disaster simulator (educational).",
   "type": "module",
   "engines": {

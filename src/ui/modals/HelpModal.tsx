@@ -6,13 +6,13 @@ export function HelpModal({ onClose }: { onClose: () => void }) {
     <Modal title="Help & documentation" onClose={onClose} icon={<HelpCircle size={16} className="text-accent-400" />} wide>
       <div className="space-y-5 text-[13px] leading-relaxed">
         <div className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-amber-100">
-          <strong>Disclaimer.</strong> TerraForce is an educational and entertainment simulator. It is <em>not</em> a validated disaster prediction, evacuation-planning or emergency-management tool. Do not use its results for real-world decisions. In a real tsunami warning, follow official guidance and move to high ground immediately.
+          <strong>Disclaimer.</strong> TerraForce is an educational and entertainment simulator. It is <em>not</em> a validated disaster prediction, evacuation-planning or emergency-management tool. Do not use its results for real-world decisions. In a real tsunami or hurricane warning, follow official guidance.
         </div>
         <section>
           <h3 className="mb-1 font-semibold text-white">Quick start</h3>
           <ol className="list-decimal space-y-1 pl-5">
-            <li>Pick a preset (or tune wave, environment and structure parameters) in the left panel.</li>
-            <li>Press <strong>Start</strong>. Use the speed buttons to fast-forward; amber ticks on the timeline mark wave crests entering the domain.</li>
+            <li>Choose Tsunami or Hurricane in the top bar, then pick a scenario (or tune its parameters) in the left panel.</li>
+            <li>Press <strong>Start</strong>. Use the speed buttons to fast-forward; amber ticks on the timeline mark key moments such as wave crests or the eyewall arriving.</li>
             <li>Watch the right panel: every statistic is computed from the live simulation grid.</li>
             <li>Toggle overlays (layers button, top-left of the viewport) to see depth, velocity, peak inundation, damage or impact zones.</li>
             <li>Save the run, change one variable (e.g. enable the seawall), run again and compare in <strong>Compare</strong>.</li>
@@ -31,7 +31,7 @@ export function HelpModal({ onClose }: { onClose: () => void }) {
         </section>
         <section>
           <h3 className="mb-1 font-semibold text-white">Simulation model (summary)</h3>
-          <p>Water is computed by a 2D <strong>local-inertial shallow-water solver</strong> (Bates et al. 2010; de Almeida et al. 2012) on a staggered grid (≈7–14 m cells depending on graphics quality) with Manning friction, wetting/drying over terrain, exact mass conservation and a positivity limiter. Waves enter through the offshore boundary as solitary-like crests (optionally preceded by a trough that causes the sea to recede). Intact buildings are solid obstacles; collapsed buildings become porous rubble. See <code>SIMULATION_MODEL.md</code> in the repository for equations, units and limitations.</p>
+          <p>Water is computed by a 2D <strong>local-inertial shallow-water solver</strong> (Bates et al. 2010; de Almeida et al. 2012) on a staggered grid (≈7–14 m cells depending on graphics quality) with Manning friction, wetting/drying over terrain, exact mass conservation and a positivity limiter. Tsunami waves enter through the offshore boundary as solitary-like crests (optionally preceded by a trough that causes the sea to recede). Intact buildings are solid obstacles; collapsed buildings become porous rubble. See <code>SIMULATION_MODEL.md</code> in the repository for equations, units and limitations.</p>
           <div className="mt-2 grid gap-3 sm:grid-cols-2">
             <div className="rounded-lg bg-navy-950/60 p-3">
               <div className="label mb-1 text-emerald-300">Physically modelled</div>
@@ -57,8 +57,12 @@ export function HelpModal({ onClose }: { onClose: () => void }) {
           </div>
         </section>
         <section>
+          <h3 className="mb-1 font-semibold text-white">Hurricane model</h3>
+          <p>A parametric storm (Holland 1980 wind profile, counter-clockwise rotation) moves inland past the domain. It raises the sea with surge, low pressure and tide, sends storm waves ashore, drags on the water surface, drops rain and loads buildings and trees with gusts. Many hours of storm are compressed into minutes, so surge currents are faster than in reality. The surge height is a setting, not a prediction from wind speed. Airborne debris, tornadoes and shelter from neighbouring buildings are not modelled.</p>
+        </section>
+        <section>
           <h3 className="mb-1 font-semibold text-white">Building damage states</h3>
-          <p>Undamaged → Minor → Moderate → Severe → Partial collapse → Destroyed. Damage accumulates while hydrodynamic load (½·g·h² + Cd·½·h·v²) exceeds 35% of a structure’s capacity, which depends on material, type, height and the resistance/durability settings. Very strong flows cause rapid failure. Floating debris impacts add damage.</p>
+          <p>Undamaged → Minor → Moderate → Severe → Partial collapse → Destroyed. Damage accumulates while hydrodynamic load (½·g·h² + Cd·½·h·v²) exceeds 35% of a structure’s capacity, which depends on material, type, height and the resistance/durability settings. Very strong flows cause rapid failure. Floating debris impacts add damage. In hurricanes, damage from the strongest gust so far is added to water damage.</p>
         </section>
         <section>
           <h3 className="mb-1 font-semibold text-white">Privacy & storage</h3>

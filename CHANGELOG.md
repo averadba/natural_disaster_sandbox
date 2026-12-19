@@ -4,6 +4,26 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] — 2026-12-18
+
+### Added
+
+- **Hurricane module** with eight scenarios: Category 1, Category 3, Category 5, eye
+  overhead, slow-moving rainmaker, high-tide landfall, seawall defence and weak side (sea
+  recedes). Simulates a moving storm with surge, low-pressure rise, tide, storm waves, wind
+  stress, rainfall runoff and wind damage to buildings and trees.
+- Storm analytics (gust, sea level, rainfall, wind-damaged buildings), a Storm chart tab,
+  extra CSV columns, a live storm readout and timeline markers for the eyewall and eye.
+- Wind-driven rain streaks, bending and blown-down trees, and procedural wind audio.
+- Scenarios, saved runs and comparisons work for either disaster.
+
+### Changed
+
+- The flood, damage and debris engine is now a shared `CoastalSimulation` base class.
+  Tsunami results are unchanged.
+- `createScenario` takes the disaster id. The scenario schema version is still 1, so
+  existing tsunami files load as before.
+
 ## [0.2.0] — 2026-12-18
 
 First functional milestone: Phase 1 foundation plus the Phase 2 tsunami vertical slice.

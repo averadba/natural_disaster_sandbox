@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { generateWorld } from '../../engine/environment/generate';
 import { rasterizeWorld } from '../../engine/environment/rasterize';
-import { DEFAULT_ENVIRONMENT, DEFAULT_TSUNAMI_PARAMS, sanitizeTsunamiParams, type TsunamiParams } from './params';
+import { DEFAULT_ENVIRONMENT } from '../shared/environment';
+import { DEFAULT_TSUNAMI_PARAMS, sanitizeTsunamiParams, type TsunamiParams } from './params';
 import { TsunamiSimulation } from './TsunamiSimulation';
 import type { EnvironmentConfig } from '../../engine/environment/types';
 

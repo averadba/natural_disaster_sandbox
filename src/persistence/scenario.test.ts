@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createScenario, deleteScenario, duplicateScenario, listScenarios, parseScenarioJSON, saveScenario, SCENARIO_SCHEMA_VERSION, validateScenario } from './scenario';
-import { DEFAULT_ENVIRONMENT, DEFAULT_TSUNAMI_PARAMS } from '../disasters/tsunami/params';
+import { DEFAULT_ENVIRONMENT } from '../disasters/shared/environment';
+import { DEFAULT_HURRICANE_PARAMS } from '../disasters/hurricane/params';
+import { DEFAULT_TSUNAMI_PARAMS } from '../disasters/tsunami/params';
 import { seriesToCSV } from './exporters';
 
 class MemoryStorage {
@@ -17,7 +19,7 @@ beforeEach(() => {
 
 describe('scenario persistence', () => {
   it('round-trips a scenario through JSON', () => {
-    const s = createScenario('Test', DEFAULT_ENVIRONMENT, DEFAULT_TSUNAMI_PARAMS, 144);
+    const s = createScenario('Test', 'tsunami', DEFAULT_ENVIRONMENT, DEFAULT_TSUNAMI_PARAMS, 144);
     const r = parseScenarioJSON(JSON.stringify(s));
     expect(r.ok).toBe(true);
     expect(r.value?.environment).toEqual(s.environment);
@@ -25,8 +27,16 @@ describe('scenario persistence', () => {
     expect(r.value?.schemaVersion).toBe(SCENARIO_SCHEMA_VERSION);
   });
 
+  it('round-trips a hurricane scenario and rejects unimplemented disasters', () => {
+    const s = createScenario('Storm', 'hurricane', DEFAULT_ENVIRONMENT, DEFAULT_HURRICANE_PARAMS, 144);
+    const res = parseScenarioJSON(JSON.stringify(s));
+    expect(res.value).toEqual(s);
+    expect(validateScenario({ ...s, disaster: 'tornado' }).ok).toBe(false);
+    expect(validateScenario({ ...s, disaster: 'toString' }).ok).toBe(false);
+  });
+
   it('saves, lists, duplicates and deletes scenarios', () => {
-    const s = createScenario('A', DEFAULT_ENVIRONMENT, DEFAULT_TSUNAMI_PARAMS, 144);
+    const s = createScenario('A', 'tsunami', DEFAULT_ENVIRONMENT, DEFAULT_TSUNAMI_PARAMS, 144);
     saveScenario(s);
     expect(listScenarios()).toHaveLength(1);
     duplicateScenario(s.id);
@@ -45,14 +55,14 @@ describe('scenario persistence', () => {
   });
 
   it('rejects unknown enumerations and non-numeric values', () => {
-    const base = createScenario('B', DEFAULT_ENVIRONMENT, DEFAULT_TSUNAMI_PARAMS, 144);
+    const base = createScenario('B', 'tsunami', DEFAULT_ENVIRONMENT, DEFAULT_TSUNAMI_PARAMS, 144);
     expect(validateScenario({ ...base, environment: { ...base.environment, type: 'mars' } }).ok).toBe(false);
     expect(validateScenario({ ...base, params: { ...base.params, waveHeight: 'huge' } }).ok).toBe(false);
     expect(validateScenario({ ...base, environment: { ...base.environment, material: 'adamantium' } }).ok).toBe(false);
   });
 
   it('clamps out-of-range numbers and drops unknown keys', () => {
-    const base = createScenario('C', DEFAULT_ENVIRONMENT, DEFAULT_TSUNAMI_PARAMS, 9999);
+    const base = createScenario('C', 'tsunami', DEFAULT_ENVIRONMENT, DEFAULT_TSUNAMI_PARAMS, 9999);
     const r = validateScenario({ ...base, evil: '<script>', params: { ...base.params, waveHeight: 1e6, waveCount: 50 } });
     expect(r.ok).toBe(true);
     expect(r.value?.params.waveHeight).toBeLessThanOrEqual(24);

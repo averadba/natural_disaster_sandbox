@@ -1,7 +1,8 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Activity, Building2, Car, Download, FileJson, Gauge, Image as ImageIcon, Layers, Ruler, Save, Timer, Trees, Waves } from 'lucide-react';
+import { Activity, Building2, Car, CloudRain, Download, FileJson, Gauge, Image as ImageIcon, Layers, Ruler, Save, Timer, Trees, Waves, Wind } from 'lucide-react';
 import { useSim } from '../../state/simStore';
+import { getDisasterModule } from '../../disasters/modules';
 import { useConfig } from '../../state/configStore';
 import { useSettings } from '../../state/settingsStore';
 import { DAMAGE_STATE_LABELS } from '../../engine/damage/damageModel';
@@ -68,18 +69,20 @@ export function AnalyticsPanel() {
   const time = useSim((s) => s.time);
   const status = useSim((s) => s.status);
   const pushToast = useSim((s) => s.pushToast);
-  const [tab, setTab] = useState<'flood' | 'damage' | 'zones'>('flood');
+  const [selectedTab, setTab] = useState<'storm' | 'flood' | 'damage' | 'zones'>('flood');
   const m = metrics;
+  const storm = m?.storm;
+  const tab = selectedTab === 'storm' && !storm ? 'flood' : selectedTab;
 
   const scenario = () => {
-    const { environment, params } = useConfig.getState();
-    return createScenario(`Run ${new Date().toLocaleString()}`, environment, params, useSettings.getState().graphics.waterGrid);
+    const { disaster, environment, params } = useConfig.getState();
+    return createScenario(`Run ${new Date().toLocaleString()}`, disaster, environment, params, useSettings.getState().graphics.waterGrid);
   };
 
   const saveForCompare = () => {
     if (!m || series.length === 0) return;
     const sc = scenario();
-    const label = `${sc.environment.type} · H=${sc.params.waveHeight}m${sc.environment.barriers ? ` · wall ${sc.environment.barrierHeight}m` : ''} · t=${Math.round(m.time)}s`;
+    const label = `${sc.environment.type} · ${getDisasterModule(sc.disaster).summarize(sc.params)}${sc.environment.barriers ? ` · wall ${sc.environment.barrierHeight}m` : ''} · t=${Math.round(m.time)}s`;
     saveRun({ id: makeId(), name: label, savedAt: new Date().toISOString(), scenario: sc, summary: m, series });
     pushToast('Run saved for comparison (Compare menu)', 'success');
   };
@@ -100,6 +103,14 @@ export function AnalyticsPanel() {
       <div className="flex-1 space-y-3 overflow-y-auto p-3">
         <div className="grid grid-cols-2 gap-1.5 min-[2400px]:grid-cols-4" data-testid="kpi-grid">
           <Kpi label="Elapsed" value={fmtTime(time)} sub="simulated time" icon={<Timer size={10} />} />
+          {storm && (
+            <>
+              <Kpi label="Wind gust" value={`${storm.gust.toFixed(0)} m/s`} sub={`sustained ${storm.windSpeed.toFixed(0)} · peak gust ${storm.peakGust.toFixed(0)}`} icon={<Wind size={10} />} tone={storm.gust >= 33 ? 'warn' : undefined} />
+              <Kpi label="Sea level" value={`${storm.seaLevel >= 0 ? '+' : '−'}${Math.abs(storm.seaLevel).toFixed(1)} m`} sub={`peak +${storm.peakSeaLevel.toFixed(1)} m`} icon={<Waves size={10} />} tone={storm.seaLevel > 1.5 ? 'warn' : undefined} />
+              <Kpi label="Rainfall" value={`${fmtInt(storm.rainTotal)} mm`} sub={`now ${storm.rainRate.toFixed(0)} mm/h`} icon={<CloudRain size={10} />} />
+              <Kpi label="Wind damaged" value={fmtInt(storm.buildingsWindDamaged)} sub="buildings" icon={<Building2 size={10} />} tone={storm.buildingsWindDamaged > 0 ? 'warn' : undefined} />
+            </>
+          )}
           <Kpi label="Flooded area" value={m ? fmtArea(m.floodedArea) : '—'} sub={m ? `peak ${fmtArea(m.peakFloodedArea)}` : undefined} icon={<Waves size={10} />} tone={m && m.floodedArea > 0 ? 'warn' : undefined} />
           <Kpi label="Terrain inundated" value={m ? `${m.floodedPct.toFixed(1)}%` : '—'} sub="of land area" icon={<Layers size={10} />} />
           <Kpi label="Max water depth" value={m ? `${m.maxDepth.toFixed(2)} m` : '—'} sub={m ? `peak ${m.peakMaxDepth.toFixed(1)} m` : undefined} icon={<Ruler size={10} />} />
@@ -114,7 +125,7 @@ export function AnalyticsPanel() {
         </div>
 
         <div className="flex rounded-md bg-navy-950/70 p-0.5 text-[11px]" role="tablist" aria-label="Chart group">
-          {([['flood', 'Flooding'], ['damage', 'Damage'], ['zones', 'Zones']] as const).map(([id, label]) => (
+          {([...(storm ? [['storm', 'Storm'] as const] : []), ['flood', 'Flooding'], ['damage', 'Damage'], ['zones', 'Zones']] as const).map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`flex-1 rounded px-2 py-1 ${tab === id ? 'bg-accent-400/20 text-accent-300' : 'text-slate-400 hover:text-slate-200'}`}>
               {label}
             </button>
@@ -122,6 +133,39 @@ export function AnalyticsPanel() {
         </div>
 
         <div className="grid gap-2 min-[2400px]:grid-cols-2">
+          {tab === 'storm' && (
+            <>
+              <ChartCard title="Wind speed (m/s)">
+                <LineChart data={series} margin={{ top: 4, right: 6, left: -18, bottom: 0 }}>
+                  <CartesianGrid {...GRID} />
+                  <XAxis dataKey="t" {...AXIS} tickFormatter={(v: number) => `${Math.round(v)}s`} />
+                  <YAxis {...AXIS} />
+                  <Tooltip {...TOOLTIP} formatter={(v, n) => [`${Number(v).toFixed(1)} m/s`, n === 'gust' ? 'Gust' : 'Sustained']} labelFormatter={(l) => `t = ${l} s`} />
+                  <Legend wrapperStyle={{ fontSize: 10 }} formatter={(v) => (v === 'gust' ? 'Gust' : 'Sustained')} />
+                  <Line type="monotone" dataKey="gust" stroke={SERIES[1]} strokeWidth={2} dot={false} isAnimationActive={false} />
+                  <Line type="monotone" dataKey="windSpeed" stroke={SERIES[0]} strokeWidth={2} dot={false} isAnimationActive={false} />
+                </LineChart>
+              </ChartCard>
+              <ChartCard title="Sea level: surge + tide (m)">
+                <LineChart data={series} margin={{ top: 4, right: 6, left: -18, bottom: 0 }}>
+                  <CartesianGrid {...GRID} />
+                  <XAxis dataKey="t" {...AXIS} tickFormatter={(v: number) => `${Math.round(v)}s`} />
+                  <YAxis {...AXIS} />
+                  <Tooltip {...TOOLTIP} formatter={(v) => [`${Number(v).toFixed(2)} m`, 'Sea level']} labelFormatter={(l) => `t = ${l} s`} />
+                  <Line type="monotone" dataKey="seaLevel" stroke={SERIES[2]} strokeWidth={2} dot={false} isAnimationActive={false} />
+                </LineChart>
+              </ChartCard>
+              <ChartCard title="Accumulated rainfall (mm)">
+                <AreaChart data={series} margin={{ top: 4, right: 6, left: -18, bottom: 0 }}>
+                  <CartesianGrid {...GRID} />
+                  <XAxis dataKey="t" {...AXIS} tickFormatter={(v: number) => `${Math.round(v)}s`} />
+                  <YAxis {...AXIS} />
+                  <Tooltip {...TOOLTIP} formatter={(v) => [`${fmtInt(Number(v))} mm`, 'Rainfall']} labelFormatter={(l) => `t = ${l} s`} />
+                  <Area type="monotone" dataKey="rainTotal" stroke={SERIES[0]} strokeWidth={2} fill={SERIES[0]} fillOpacity={0.18} isAnimationActive={false} dot={false} />
+                </AreaChart>
+              </ChartCard>
+            </>
+          )}
           {tab === 'flood' && (
             <>
               <ChartCard title="Flooded area over time (ha)">

@@ -10,6 +10,9 @@ export const tsunamiModule: DisasterModule<TsunamiParams> = {
   defaultParams: DEFAULT_TSUNAMI_PARAMS,
   paramDefs: TSUNAMI_PARAM_DEFS,
   presets: TSUNAMI_PRESETS,
+  defaultPresetId: 'major',
+  waveGroupTitle: 'Wave characteristics',
+  summarize: (p) => `H ${p.waveHeight} m × ${p.waveCount}`,
   sanitize: sanitizeTsunamiParams,
   createSimulation: (world, params, env, options) => new TsunamiSimulation(world, sanitizeTsunamiParams(params, env), env, options),
 };

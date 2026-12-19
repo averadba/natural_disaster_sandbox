@@ -6,7 +6,7 @@ Guidance for AI coding agents working in this repository.
 
 TerraForce: client-side 3D natural disaster simulator (React 19 + TypeScript strict +
 Vite + Three.js/R3F + Zustand + Tailwind 4 + Recharts). Deployed as a static site to
-GitHub Pages. First module: tsunami. See README.md, ARCHITECTURE.md, SIMULATION_MODEL.md,
+GitHub Pages. Modules: tsunami and hurricane. See README.md, ARCHITECTURE.md, SIMULATION_MODEL.md,
 ROADMAP.md.
 
 ## Hard constraints
@@ -53,6 +53,9 @@ On this Windows machine Node lives in `C:\Program Files\nodejs`; in Git Bash pre
 
 - Disaster contract: `src/disasters/types.ts`; registry: `src/disasters/registry.ts`.
 - Tsunami: `src/disasters/tsunami/` (params/presets/sanitize, wave source, simulation).
+- Hurricane: `src/disasters/hurricane/` (params/scenarios, parametric storm, simulation).
+- Shared flood/damage/debris loop: `src/disasters/shared/CoastalSimulation.ts`; module lookup:
+  `src/disasters/modules.ts`; environment params: `src/disasters/shared/environment.ts`.
 - Solver: `src/engine/water/ShallowWaterSolver.ts`; damage: `src/engine/damage/`.
 - Environments: `src/engine/environment/generators/`, rasterisation in `rasterize.ts`.
 - Worker: `src/workers/`; main-thread orchestration: `src/simulation/controller.ts`.

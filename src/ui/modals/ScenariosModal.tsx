@@ -3,6 +3,7 @@ import { Copy, Download, FolderOpen, Play, Save, Trash2, Upload } from 'lucide-r
 import { Modal } from '../common/Modal';
 import { createScenario, deleteScenario, duplicateScenario, listScenarios, parseScenarioJSON, saveScenario, type Scenario } from '../../persistence/scenario';
 import { downloadText, timestamp } from '../../persistence/exporters';
+import { getDisasterModule } from '../../disasters/modules';
 import { useConfig } from '../../state/configStore';
 import { useSettings } from '../../state/settingsStore';
 import { useSim } from '../../state/simStore';
@@ -17,11 +18,11 @@ export function ScenariosModal({ onClose }: { onClose: () => void }) {
   const pushToast = useSim((s) => s.pushToast);
 
   const current = () => {
-    const { environment, params } = useConfig.getState();
-    return createScenario(name || `Scenario ${list.length + 1}`, environment, params, useSettings.getState().graphics.waterGrid);
+    const { disaster, environment, params } = useConfig.getState();
+    return createScenario(name || `Scenario ${list.length + 1}`, disaster, environment, params, useSettings.getState().graphics.waterGrid);
   };
   const load = (s: Scenario) => {
-    useConfig.getState().load(s.environment, s.params);
+    useConfig.getState().load(s.disaster, s.environment, s.params);
     if (s.waterGrid !== useSettings.getState().graphics.waterGrid) useSettings.getState().setGraphics({ waterGrid: s.waterGrid });
     pushToast(`Loaded "${s.name}"`, 'success');
     onClose();
@@ -67,7 +68,7 @@ export function ScenariosModal({ onClose }: { onClose: () => void }) {
               <div className="min-w-0 flex-1">
                 <div className="truncate text-xs font-medium text-slate-100">{s.name}</div>
                 <div className="truncate text-[11px] text-slate-500">
-                  {s.environment.type} · seed {s.environment.seed} · H {s.params.waveHeight} m × {s.params.waveCount}
+                  {getDisasterModule(s.disaster).name} · {s.environment.type} · seed {s.environment.seed} · {getDisasterModule(s.disaster).summarize(s.params)}
                   {s.environment.barriers ? ` · seawall ${s.environment.barrierHeight} m` : ''} · v{s.simulationVersion}
                 </div>
               </div>

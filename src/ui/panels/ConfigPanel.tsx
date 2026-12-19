@@ -1,6 +1,8 @@
-import { Building2, Dices, Lock, Mountain, RefreshCw, SlidersHorizontal, Sparkles, Waves } from 'lucide-react';
-import { TSUNAMI_PARAM_DEFS, TSUNAMI_PRESETS } from '../../disasters/tsunami/params';
-import type { ParamDef } from '../../disasters/types';
+import { Building2, Dices, Lock, Mountain, RefreshCw, SlidersHorizontal, Sparkles, Waves, Wind } from 'lucide-react';
+import { getDisasterModule } from '../../disasters/modules';
+import type { HurricaneParams } from '../../disasters/hurricane/params';
+import { Storm, stormCategory } from '../../disasters/hurricane/storm';
+import type { ParamDef, ParamValues } from '../../disasters/types';
 import { useConfig } from '../../state/configStore';
 import { useSim } from '../../state/simStore';
 import { controller } from '../../simulation/controller';
@@ -12,15 +14,16 @@ function ParamControl({ def, disabled }: { def: ParamDef; disabled: boolean }) {
   const env = useConfig((s) => s.environment);
   const setParam = useConfig((s) => s.setParam);
   const setEnvironment = useConfig((s) => s.setEnvironment);
-  const src = (def.target === 'params' ? params : env) as unknown as Record<string, unknown>;
+  const disaster = useConfig((s) => s.disaster);
+  const src = def.target === 'params' ? params : (env as unknown as Record<string, unknown>);
   const value = src[def.key];
   const set = (v: unknown) => {
-    if (def.target === 'params') setParam(def.key as never, v as never);
+    if (def.target === 'params') setParam(def.key, Number(v));
     else setEnvironment({ [def.key]: v });
   };
   if (def.kind === 'number') {
     let max = def.max ?? 1;
-    if (def.key === 'waveHeight') max = Math.min(max, Math.floor(0.6 * env.waterDepth * 2) / 2);
+    if (def.key === 'waveHeight') max = Math.min(max, Math.floor((disaster === 'tsunami' ? 0.6 : 0.4) * env.waterDepth * 2) / 2);
     if (def.key === 'barrierHeight' && !env.barriers) return null;
     return <Slider label={def.label} value={Number(value)} min={def.min ?? 0} max={max} step={def.step ?? 1} unit={def.unit} help={def.help} disabled={disabled} badge={def.illustrative ? <IllustrativeBadge /> : undefined} onChange={set} />;
   }
@@ -29,7 +32,20 @@ function ParamControl({ def, disabled }: { def: ParamDef; disabled: boolean }) {
   return null;
 }
 
+/** Quantities derived from the storm settings. */
+function StormFacts({ params }: { params: ParamValues }) {
+  const storm = new Storm(params as HurricaneParams);
+  const b = (text: string) => <span className="text-accent-300">{text}</span>;
+  return (
+    <div className="rounded-md bg-navy-950/60 px-3 py-2 text-[11px] leading-relaxed text-slate-400" data-testid="storm-facts">
+      {b(stormCategory(params.maxWind))} · central pressure about {b(`${Math.round(1013 - storm.pressureDeficit / 100)} hPa`)} · the run compresses {b(`${storm.representedHours.toFixed(0)} h`)} of storm (1 s ≈ {b(`${(storm.timeCompression / 60).toFixed(1)} min`)})
+    </div>
+  );
+}
+
 export function ConfigPanel() {
+  const disaster = useConfig((s) => s.disaster);
+  const mod = getDisasterModule(disaster);
   const advanced = useConfig((s) => s.advanced);
   const setAdvanced = useConfig((s) => s.setAdvanced);
   const presetId = useConfig((s) => s.presetId);
@@ -39,11 +55,11 @@ export function ConfigPanel() {
   const setEnvironment = useConfig((s) => s.setEnvironment);
   const randomizeSeed = useConfig((s) => s.randomizeSeed);
   const status = useSim((s) => s.status);
-  const crestTimes = useSim((s) => s.crestTimes);
+  const markers = useSim((s) => s.markers);
   const locked = status === 'running' || status === 'paused';
-  const defs = TSUNAMI_PARAM_DEFS.filter((d) => d.key !== 'seed' && (advanced || !d.advanced));
+  const defs = mod.paramDefs.filter((d) => d.key !== 'seed' && (advanced || !d.advanced));
   const group = (g: ParamDef['group']) => defs.filter((d) => d.group === g);
-  const celerity = Math.sqrt(GRAVITY * params.speedFactor ** 2 * env.waterDepth);
+  const celerity = Math.sqrt(GRAVITY * (params.speedFactor ?? 1) ** 2 * env.waterDepth);
 
   return (
     <div className="flex h-full flex-col">
@@ -65,9 +81,9 @@ export function ConfigPanel() {
             <Lock size={12} className="mt-0.5 shrink-0" /> Settings are locked while a run is in progress. Restart or reset to apply changes.
           </div>
         )}
-        <Section title="Presets" icon={<Sparkles size={12} />}>
+        <Section title={disaster === 'tsunami' ? 'Presets' : 'Scenarios'} icon={<Sparkles size={12} />}>
           <div className="grid grid-cols-2 gap-1.5">
-            {TSUNAMI_PRESETS.map((p) => (
+            {mod.presets.map((p) => (
               <button key={p.id} disabled={locked} onClick={() => applyPreset(p.id)} title={p.description} className={`rounded-md border px-2 py-1.5 text-left text-[11px] transition-colors disabled:opacity-40 ${presetId === p.id ? 'border-accent-400/60 bg-accent-400/10 text-accent-200' : 'border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.07]'}`}>
                 <div className="font-semibold">{p.name}</div>
                 <div className="mt-0.5 line-clamp-2 text-[10px] leading-tight text-slate-500">{p.description}</div>
@@ -75,16 +91,22 @@ export function ConfigPanel() {
             ))}
           </div>
         </Section>
-        <Section title="Wave characteristics" icon={<Waves size={12} />}>
+        {disaster === 'hurricane' && (
+          <Section title="Storm" icon={<Wind size={12} />}>
+            {group('storm').map((d) => <ParamControl key={d.key} def={d} disabled={locked} />)}
+            <StormFacts params={params} />
+          </Section>
+        )}
+        <Section title={mod.waveGroupTitle} icon={<Waves size={12} />}>
           {group('wave').map((d) => <ParamControl key={d.key} def={d} disabled={locked} />)}
-          <div className="rounded-md bg-navy-950/60 px-3 py-2 text-[11px] leading-relaxed text-slate-400">
+          {disaster === 'tsunami' && <div className="rounded-md bg-navy-950/60 px-3 py-2 text-[11px] leading-relaxed text-slate-400">
             Offshore wave speed √(g·h) ≈ <span className="text-accent-300">{celerity.toFixed(1)} m/s</span>
-            {crestTimes.length > 0 && (
+            {markers.length > 0 && (
               <>
-                {' '}· crests enter at <span className="text-accent-300">{crestTimes.map((t) => `${Math.round(t)}s`).join(', ')}</span>
+                {' '}· crests enter at <span className="text-accent-300">{markers.map((m) => `${Math.round(m.time)}s`).join(', ')}</span>
               </>
             )}
-          </div>
+          </div>}
           {group('simulation').map((d) => <ParamControl key={d.key} def={d} disabled={locked} />)}
         </Section>
         <Section title="Environment" icon={<Mountain size={12} />}>
@@ -106,7 +128,7 @@ export function ConfigPanel() {
           {group('structure').map((d) => <ParamControl key={d.key} def={d} disabled={locked} />)}
         </Section>
         <p className="px-4 py-4 text-[10px] leading-relaxed text-slate-500">
-          Values marked <IllustrativeBadge /> are illustrative rather than scientifically calibrated. Wave height is capped at 60% of offshore depth to keep the solver stable. See Help → Simulation model.
+          Values marked <IllustrativeBadge /> are illustrative rather than scientifically calibrated. Wave height is capped relative to offshore depth to keep the solver stable. See Help → Simulation model.
         </p>
       </div>
     </div>

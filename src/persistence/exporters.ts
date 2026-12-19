@@ -27,10 +27,20 @@ const CSV_COLUMNS: { key: keyof SeriesPoint; header: string }[] = [
   { key: 'meanVelocity', header: 'mean_velocity_m_s' },
 ];
 
+const csvNumber = (v: number | undefined): string => (v === undefined ? '' : Number.isInteger(v) ? String(v) : v.toFixed(3));
+
+const STORM_COLUMNS: { key: keyof SeriesPoint; header: string }[] = [
+  { key: 'windSpeed', header: 'sustained_wind_m_s' },
+  { key: 'gust', header: 'gust_m_s' },
+  { key: 'seaLevel', header: 'sea_level_m' },
+  { key: 'rainTotal', header: 'rain_total_mm' },
+];
+
 /** Time-series analytics as CSV (one row per sampled second). */
 export function seriesToCSV(series: SeriesPoint[]): string {
-  const lines = [CSV_COLUMNS.map((c) => c.header).join(',')];
-  for (const p of series) lines.push(CSV_COLUMNS.map((c) => (Number.isInteger(p[c.key]) ? String(p[c.key]) : (p[c.key] as number).toFixed(3))).join(','));
+  const columns = series.some((p) => p.windSpeed !== undefined) ? [...CSV_COLUMNS, ...STORM_COLUMNS] : CSV_COLUMNS;
+  const lines = [columns.map((c) => c.header).join(',')];
+  for (const p of series) lines.push(columns.map((c) => csvNumber(p[c.key])).join(','));
   return lines.join('\n') + '\n';
 }
 

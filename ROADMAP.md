@@ -52,13 +52,14 @@ Status legend: ✅ done · 🟡 partial · ⬜ planned
 - ⬜ Terrain sculpting
 - ⬜ Save edited environments in scenarios
 
-## Phase 7+ — More disasters ⬜
+## Phase 7+ — More disasters 🟡
 
 Each implements `DisasterModule` and reuses terrain, environments, damage, analytics and
-UI. Listed in the disaster menu as *planned*:
+UI. Unfinished ones are listed in the disaster menu as *planned*:
 
 - ⬜ Flood — river flood / dam break (reuses the water solver)
-- ⬜ Hurricane — wind plus storm surge (reuses the water solver)
+- ✅ Hurricane — surge, waves, rain and wind damage (airborne debris, sheltering between
+  buildings and spawned tornadoes are not modelled)
 - ⬜ Tornado
 - ⬜ Earthquake (ground motion, structural response)
 - ⬜ Wildfire

@@ -67,6 +67,29 @@ describe('ShallowWaterSolver', () => {
     expect(h[12 * n + 10]).toBe(0);
   });
 
+  it('settles at the imposed sea level instead of overshooting it', () => {
+    const n = 20;
+    const bed = new Float32Array(n * n).fill(-10);
+    const zero = new Float32Array(n * n);
+    const s = new ShallowWaterSolver({ n, dx: 20 }, bed, new Float32Array(n * n).fill(0.03), zero, new Float32Array(n * n).fill(10));
+    s.seaLevel = 2;
+    for (let i = 0; i < 4000; i++) s.step(0.3, () => 0);
+    for (let k = 0; k < n * n; k++) expect(Math.abs(s.eta(k) - 2)).toBeLessThan(0.02);
+  });
+
+  it('piles water up downwind under wind stress', () => {
+    const n = 20;
+    const bed = new Float32Array(n * n).fill(-2);
+    // Solid first row and columns close the basin so only wind can tilt the surface.
+    const block = new Float32Array(n * n);
+    for (let i = 0; i < n; i++) block[i] = block[i * n] = block[i * n + n - 1] = 1;
+    const s = new ShallowWaterSolver({ n, dx: 20 }, bed, new Float32Array(n * n).fill(0.03), block, new Float32Array(n * n).fill(2));
+    s.windStressZ = 0.005;
+    for (let i = 0; i < 4000; i++) s.step(0.5, () => 0);
+    const slope = (s.eta((n - 1) * n + 10) - s.eta(n + 10)) / (18 * 20);
+    expect(slope).toBeCloseTo(0.005 / (9.81 * 2), 4);
+  });
+
   it('admits an incoming wave through the offshore boundary', () => {
     const n = 40;
     const { bed, manning, block } = basin(n, (_i, j) => -20 + j * 0.8);

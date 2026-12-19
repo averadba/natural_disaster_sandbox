@@ -59,9 +59,10 @@ Discretisation per time step `Δt`:
 Boundary conditions:
 
 - **Offshore edge**: Flather-type radiating/forcing boundary
-  `q = c·(2·η_in − η)`, `c = √(g·h)`, where `η_in` is the incoming wave signal. This
+  `q = c·(2·η_in + η_sea − η)`, `c = √(g·h)`, where `η_in` is the incoming wave signal and
+  `η_sea` the slowly varying mean sea level (0 for tsunamis, surge + tide for hurricanes). This
   injects the wave train while letting reflected waves leave.
-- **Lateral ocean edges**: radiating (open).
+- **Lateral ocean edges**: radiating (open) around `η_sea`.
 - **Inland edge**: wall.
 
 Initial state: still water at sea level, filled by flood fill from the offshore boundary
@@ -87,6 +88,43 @@ spurious speeds in very thin films.
   illustrative time-compression control, not a physical parameter.
 - Wave height is clamped to `0.6 ×` the offshore boundary depth to keep the forcing within
   the shallow-water regime and the solver stable (`sanitizeTsunamiParams`).
+
+## Hurricane
+
+`src/disasters/hurricane/storm.ts` describes a parametric storm moving straight inland. The
+1.6 km domain is tiny compared with the storm, so conditions are uniform in space and vary in
+time.
+
+- **Wind**: Holland (1980) profile with `B = 1.5`,
+  `V(r) = V₀·√((R/r)^B·exp(1 − (R/r)^B))`, counter-clockwise rotation (northern hemisphere),
+  20° inflow and an onshore contribution of half the forward speed at the eyewall.
+  `V₀ = V_max − ½·V_forward`, so the configured maximum is the strongest wind. Gusts are
+  `1.3 ×` the sustained wind.
+- **Time compression**: the run covers the storm from 6 storm radii before to 4 after its
+  closest approach. That is typically 10–50 real hours squeezed into minutes. Surge currents
+  are therefore faster than in reality. Individual waves run in real time.
+- **Sea level** = surge + pressure rise + tide. The peak surge is a user setting, not a
+  prediction from wind speed. Its share at this coast follows a heuristic profile of track
+  offset: 1 at the right-hand eyewall, 0.6 under the eye, −0.35 at the left-hand eyewall. It
+  rises and falls as an asymmetric Gaussian pulse. Pressure adds about 1 cm per hPa.
+- **Storm waves**: four sine components around the peak period with `Σa²/2 = H_s²/16`. Height
+  follows the wind at or beyond the eyewall and is capped at 40% of offshore depth.
+- **Wind stress** `τ/ρ = (ρ_a/ρ_w)·C_d·|V|·V` acts on faces deeper than 2 cm, with
+  `C_d = min(2.6, 0.75 + 0.067·|V|)·10⁻³`.
+- **Rain**: the rate peaks at the eyewall and decays outwards. Represented rainfall is scaled
+  by the time compression and multiplied by the *surface runoff share* (default 0.25), then
+  added to land cells. Roof runoff and drainage networks are not modelled.
+- **Wind damage** (`src/engine/damage/windDamage.ts`): `r = (V_gust·k_z/V_c)²` with
+  `k_z = (H/10)^0.11` and an illustrative critical gust `V_c` per material (wood 62, masonry 72,
+  steel 88, reinforced concrete 105 m/s, ±12% per building, × √(resistance·durability)).
+  `D_w = 0.95·clamp((r − 0.65)/1.55)^1.5` for the strongest gust so far; increases are added to
+  the water damage index. Trees blow down above their own critical gust (about 85 m/s × a
+  spread of 0.6–1.5, lower for tall trees).
+- **Inland reach** counts only flooding connected to the sea below a plausible run-up level, so
+  rain ponds do not count. *Flooded area* includes rainwater.
+
+Not modelled: airborne debris, sheltering between buildings, changes of wind across the domain,
+tornadoes, and storm weakening after landfall.
 
 ## Structural damage
 
@@ -135,6 +173,7 @@ of the simulation.
 - Water surface shading, foam, spray, rain, sky, lighting, building façades.
 - Fine-scale surface detail between grid cells (the mesh interpolates the grid).
 - The ocean outside the simulated domain (animated, not solved).
+- Rain streaks, wind audio and the direction in which trees fall.
 - Tree sway, debris tumbling orientation, rubble appearance.
 
 ## Validation performed
@@ -146,6 +185,12 @@ of the simulation.
   a seawall reduces flooding, stability at the upper amplitude bound on steep terrain,
   determinism across runs, height capping; damage states progress with sustained
   exposure rather than instantly and fail quickly under extreme overload.
+- Hurricane tests: wind maximum, direction reversal across the eye, offshore winds on the left,
+  wave height statistics, sea level settling without overshoot, wind setup slope, and ordered
+  outcomes across categories, tide and seawall.
+- Hurricane sanity runs on the default city (n = 112): Category 1 → ~11 ha peak flooding, none
+  destroyed; Category 3 → ~35 ha, none destroyed; Category 5 → ~64 ha, ~340 destroyed; slow
+  rainmaker → ~69 ha, mostly shallow rainwater.
 - Sanity runs on the default city (n = 160, 480 s): 3 m waves → ~17 ha flooded, few
   damaged buildings; 6 m → ~33 ha, ~590 m inland reach; 14 m → ~78 ha, majority of
   waterfront destroyed. These trends are plausible, not calibrated.

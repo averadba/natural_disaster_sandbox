@@ -44,6 +44,19 @@ export interface EnvironmentConfig {
   barriers: boolean;
   /** Seawall crest height above local ground (m). */
   barrierHeight: number;
+  /** Summit height of the volcano inland (m above its base); 0 = no volcano. */
+  volcanoHeight: number;
+}
+
+/** Cone placed inland of the town. */
+export interface VolcanoShape {
+  x: number;
+  z: number;
+  height: number;
+  radius: number;
+  craterRadius: number;
+  /** Direction of the gap in the crater rim: angle from seaward (−z), positive towards +x (rad). */
+  breachHeading: number;
 }
 
 export interface BuildingSpec {
@@ -152,4 +165,5 @@ export interface World {
   bridges: BridgeSpec[];
   /** Polyline of the canal centre, if any (for ground painting). */
   canal: { points: { x: number; z: number }[]; width: number } | null;
+  volcano: VolcanoShape | null;
 }

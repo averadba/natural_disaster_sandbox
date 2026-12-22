@@ -93,6 +93,40 @@ test.describe('TerraForce', () => {
     await expect(flooded).not.toContainText('0.0 ha', { timeout: 80_000 });
   });
 
+  test('runs an eruption, shows its analytics and removes the volcano afterwards', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => {
+      if (m.type() === 'error') errors.push(m.text());
+    });
+    await useLowGraphics(page);
+    await page.goto('./');
+    await waitReady(page);
+    await page.getByRole('button', { name: 'Tsunami', exact: true }).click();
+    await page.getByRole('menuitem', { name: /Volcanic eruption/ }).click();
+    await page.getByRole('button', { name: /Runny lava flood/ }).click();
+    await expect(page.getByTestId('eruption-facts')).toContainText('10 h');
+    await waitReady(page);
+    await expect(page.getByTestId('eruption-readout')).toContainText('Volcano quiet');
+    await page.getByTestId('overlay-menu').click();
+    await page.getByRole('radio', { name: 'Lava thickness' }).check();
+    await expect(page.getByTestId('overlay-legend')).toContainText('Lava thickness');
+    await page.getByTestId('overlay-menu').click();
+    await page.getByRole('button', { name: '8×' }).click();
+    await page.getByTestId('btn-primary').click();
+    await expect(page.getByTestId('kpi-lava-area')).toContainText(/[1-9][\d.]* ha/, { timeout: 80_000 });
+    await expect(page.getByText('Area covered (ha)')).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Flooding' })).toHaveCount(0);
+
+    await page.reload();
+    await waitReady(page);
+    await page.getByRole('button', { name: 'Volcanic eruption', exact: true }).click();
+    await page.getByRole('menuitem', { name: /Tsunami/ }).click();
+    await waitReady(page);
+    await expect(page.getByTestId('eruption-readout')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
   test('switches to the hurricane, runs a scenario and shows storm analytics', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));

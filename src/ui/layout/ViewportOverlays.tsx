@@ -6,7 +6,7 @@ import { useConfig } from '../../state/configStore';
 import { stormCategory } from '../../disasters/hurricane/storm';
 import { useSettings } from '../../state/settingsStore';
 import { renderStats } from '../../render/camera/cameraBridge';
-import { turboCss } from '../../render/overlays/colormaps';
+import { ASH_OVERLAY_MAX, turboCss } from '../../render/overlays/colormaps';
 import { Slider, Toggle } from '../common/controls';
 import { DAMAGE_STATE_LABELS } from '../../engine/damage/damageModel';
 import { DAMAGE_COLORS } from '../panels/chartTheme';
@@ -20,6 +20,10 @@ const OVERLAYS: { id: OverlayMode; label: string }[] = [
   { id: 'elevation', label: 'Terrain elevation' },
   { id: 'damage', label: 'Structural damage heat map' },
   { id: 'zones', label: 'Impact zones' },
+];
+const VOLCANO_OVERLAYS: typeof OVERLAYS = [
+  { id: 'lava', label: 'Lava thickness' },
+  { id: 'ash', label: 'Ash thickness' },
 ];
 
 function Gradient({ min, max, unit }: { min: string; max: string; unit: string }) {
@@ -46,6 +50,8 @@ function Legend() {
       {overlay === 'depth' && (<><div className="mb-1 text-slate-300">Water depth</div><Gradient min="0" max="8+" unit="m" /></>)}
       {overlay === 'maxDepth' && (<><div className="mb-1 text-slate-300">Peak depth reached (land)</div><Gradient min="0" max="8+" unit="m" /></>)}
       {overlay === 'velocity' && (<><div className="mb-1 text-slate-300">Flow speed</div><Gradient min="0" max="12+" unit="m/s" /></>)}
+      {overlay === 'lava' && (<><div className="mb-1 text-slate-300">Lava thickness</div><Gradient min="0" max="10+" unit="m" /></>)}
+      {overlay === 'ash' && (<><div className="mb-1 text-slate-300">Ash thickness</div><Gradient min="0" max={`${ASH_OVERLAY_MAX * 100}+`} unit="cm" /></>)}
       {overlay === 'elevation' && (
         <>
           <div className="mb-1 text-slate-300">Terrain elevation</div>
@@ -83,6 +89,11 @@ function OverlayMenu() {
   const [open, setOpen] = useState(false);
   const ui = useUi();
   const ref = useRef<HTMLDivElement>(null);
+  const volcano = useConfig((s) => s.disaster === 'volcano');
+  const { overlay, setOverlay } = ui;
+  useEffect(() => {
+    if (!volcano && (overlay === 'lava' || overlay === 'ash')) setOverlay('none');
+  }, [volcano, overlay, setOverlay]);
   useEffect(() => {
     if (!open) return;
     const h = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
@@ -96,7 +107,7 @@ function OverlayMenu() {
         <button role="tab" aria-selected={!analytical} className={`rounded-md px-2.5 py-1 ${!analytical ? 'bg-accent-400/20 text-accent-300' : 'text-slate-400'}`} onClick={() => { ui.setOverlay('none'); if (ui.showBuildingStatus) ui.toggle('showBuildingStatus'); if (ui.showFlowVectors) ui.toggle('showFlowVectors'); }}>
           Realistic
         </button>
-        <button role="tab" aria-selected={analytical} className={`rounded-md px-2.5 py-1 ${analytical ? 'bg-accent-400/20 text-accent-300' : 'text-slate-400'}`} onClick={() => { if (ui.overlay === 'none') ui.setOverlay('depth'); if (!ui.showBuildingStatus) ui.toggle('showBuildingStatus'); }}>
+        <button role="tab" aria-selected={analytical} className={`rounded-md px-2.5 py-1 ${analytical ? 'bg-accent-400/20 text-accent-300' : 'text-slate-400'}`} onClick={() => { if (ui.overlay === 'none') ui.setOverlay(volcano ? 'ash' : 'depth'); if (!ui.showBuildingStatus) ui.toggle('showBuildingStatus'); }}>
           Analytical
         </button>
       </div>
@@ -108,7 +119,7 @@ function OverlayMenu() {
           <div className="glass absolute left-0 top-full z-30 mt-2 w-64 space-y-3 rounded-lg p-3">
             <div className="label">Overlay</div>
             <div className="space-y-0.5">
-              {OVERLAYS.map((o) => (
+              {[...OVERLAYS, ...(volcano ? VOLCANO_OVERLAYS : [])].map((o) => (
                 <label key={o.id} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs text-slate-200 hover:bg-white/5">
                   <input type="radio" name="overlay" checked={ui.overlay === o.id} onChange={() => ui.setOverlay(o.id)} className="accent-cyan-400" />
                   {o.label}
@@ -201,6 +212,20 @@ function StormReadout() {
   );
 }
 
+/** Live eruption state. */
+function EruptionReadout() {
+  const v = useSim((s) => s.metrics?.volcano);
+  if (!v) return null;
+  const erupting = v.columnHeight > 0.5;
+  return (
+    <div className="glass absolute left-3 top-14 rounded-lg px-3 py-2 text-[11px] text-slate-300" data-testid="eruption-readout">
+      <div className="font-semibold text-white">{v.pdcActive ? 'Pyroclastic flow moving' : erupting ? 'Erupting' : 'Volcano quiet'}</div>
+      <div>Ash column {v.columnHeight.toFixed(1)} km</div>
+      {v.lavaVolume > 0 && <div>Lava {(v.lavaReach / 1000).toFixed(2)} km from summit</div>}
+    </div>
+  );
+}
+
 export function ViewportOverlays() {
   const status = useSim((s) => s.status);
   const error = useSim((s) => s.error);
@@ -208,6 +233,7 @@ export function ViewportOverlays() {
     <div className="pointer-events-none absolute inset-0">
       <OverlayMenu />
       <StormReadout />
+      <EruptionReadout />
       <Diagnostics />
       <Toasts />
       <Legend />

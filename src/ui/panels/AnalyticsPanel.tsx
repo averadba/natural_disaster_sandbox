@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Activity, Building2, Car, CloudRain, Download, FileJson, Gauge, Image as ImageIcon, Layers, Ruler, Save, Timer, Trees, Waves, Wind } from 'lucide-react';
+import { Activity, Building2, Car, CloudFog, CloudRain, Download, FileJson, Flame, Gauge, Image as ImageIcon, Layers, Mountain, Ruler, Save, Timer, Trees, Waves, Wind } from 'lucide-react';
 import { useSim } from '../../state/simStore';
 import { getDisasterModule } from '../../disasters/modules';
 import { useConfig } from '../../state/configStore';
@@ -49,6 +49,7 @@ function ChartCard({ title, children, height = 150 }: { title: string; children:
   );
 }
 
+const HAZARDS = [['lava', 'Lava'], ['pyroclastic', 'Pyroclastic flow'], ['ash', 'Ash load'], ['bombs', 'Bombs'], ['fire', 'Fire']] as const;
 const TYPE_LABELS: Record<string, string> = { highrise: 'High-rise', commercial: 'Commercial', residential: 'Apartments', house: 'House', industrial: 'Industrial', community: 'Community' };
 const MATERIAL_LABELS: Record<string, string> = { wood: 'Wood', masonry: 'Masonry', steel: 'Steel', 'reinforced-concrete': 'R. concrete' };
 
@@ -69,10 +70,14 @@ export function AnalyticsPanel() {
   const time = useSim((s) => s.time);
   const status = useSim((s) => s.status);
   const pushToast = useSim((s) => s.pushToast);
-  const [selectedTab, setTab] = useState<'storm' | 'flood' | 'damage' | 'zones'>('flood');
+  const [selectedTab, setTab] = useState<'storm' | 'eruption' | 'flood' | 'damage' | 'zones'>('flood');
   const m = metrics;
   const storm = m?.storm;
-  const tab = selectedTab === 'storm' && !storm ? 'flood' : selectedTab;
+  const volcano = m?.volcano;
+  // Eruptions only involve water when there is a mudflow.
+  const water = !volcano || volcano.laharActive;
+  const tabs = [...(storm ? [['storm', 'Storm'] as const] : []), ...(volcano ? [['eruption', 'Eruption'] as const] : []), ...(water ? [['flood', volcano ? 'Mudflow' : 'Flooding'] as const] : []), ['damage', 'Damage'] as const, ['zones', 'Zones'] as const];
+  const tab = tabs.some(([id]) => id === selectedTab) ? selectedTab : volcano ? 'eruption' : 'flood';
 
   const scenario = () => {
     const { disaster, environment, params } = useConfig.getState();
@@ -90,6 +95,7 @@ export function AnalyticsPanel() {
   const distData = m ? DAMAGE_STATE_LABELS.map((l, i) => ({ name: l, count: m.damageStates[i] })) : [];
   const typeData = m ? stateRows(m.damageByType, BUILDING_TYPES, TYPE_LABELS) : [];
   const matData = m ? stateRows(m.damageByMaterial, MATERIALS, MATERIAL_LABELS) : [];
+  const hazardData = volcano ? HAZARDS.map(([key, name]) => ({ name, count: volcano.damagedBy[key] })) : [];
   const zoneData = m ? m.zones.slice(1).map((z) => ({ name: z.name.replace(/ \(.*\)/, ''), flooded: Number(z.floodedPct.toFixed(1)), damaged: z.buildings ? Number(((100 * z.buildingsDamaged) / z.buildings).toFixed(1)) : 0 })) : [];
 
   return (
@@ -111,21 +117,33 @@ export function AnalyticsPanel() {
               <Kpi label="Wind damaged" value={fmtInt(storm.buildingsWindDamaged)} sub="buildings" icon={<Building2 size={10} />} tone={storm.buildingsWindDamaged > 0 ? 'warn' : undefined} />
             </>
           )}
+          {volcano && (
+            <>
+              <Kpi label="Ash column" value={`${volcano.columnHeight.toFixed(1)} km`} sub={`${fmtInt(volcano.magmaFlux)} m³/s of magma`} icon={<Mountain size={10} />} tone={volcano.columnHeight >= 10 ? 'warn' : undefined} />
+              <Kpi label="Ash on town" value={`${(volcano.townAsh * 100).toFixed(1)} cm`} sub="average thickness" icon={<CloudFog size={10} />} tone={volcano.townAsh > 0.1 ? 'warn' : undefined} />
+              <Kpi label="Lava area" value={fmtArea(volcano.lavaArea)} sub={`${(volcano.lavaVolume / 1e6).toFixed(2)} million m³`} icon={<Flame size={10} />} tone={volcano.lavaArea > 0 ? 'warn' : undefined} />
+              <Kpi label="Pyroclastic area" value={fmtArea(volcano.pdcArea)} sub={`top speed ${volcano.pdcPeakSpeed.toFixed(0)} m/s`} icon={<Flame size={10} />} tone={volcano.pdcArea > 0 ? 'danger' : undefined} />
+              <Kpi label="Bombs landed" value={fmtInt(volcano.bombsLanded)} sub={`${fmtInt(volcano.bombHits)} hit buildings`} icon={<Mountain size={10} />} />
+              <Kpi label="On fire" value={fmtInt(volcano.buildingsBurning)} sub="buildings now" icon={<Flame size={10} />} tone={volcano.buildingsBurning > 0 ? 'danger' : undefined} />
+            </>
+          )}
+          {water && <>
           <Kpi label="Flooded area" value={m ? fmtArea(m.floodedArea) : '—'} sub={m ? `peak ${fmtArea(m.peakFloodedArea)}` : undefined} icon={<Waves size={10} />} tone={m && m.floodedArea > 0 ? 'warn' : undefined} />
           <Kpi label="Terrain inundated" value={m ? `${m.floodedPct.toFixed(1)}%` : '—'} sub="of land area" icon={<Layers size={10} />} />
           <Kpi label="Max water depth" value={m ? `${m.maxDepth.toFixed(2)} m` : '—'} sub={m ? `peak ${m.peakMaxDepth.toFixed(1)} m` : undefined} icon={<Ruler size={10} />} />
           <Kpi label="Avg flood depth" value={m ? `${m.avgDepth.toFixed(2)} m` : '—'} sub="flooded land only" icon={<Ruler size={10} />} />
-          <Kpi label="Max inland reach" value={m ? `${fmtInt(m.maxInland)} m` : '—'} sub={m ? `peak ${fmtInt(m.peakInland)} m` : undefined} icon={<Gauge size={10} />} />
+          {!volcano && <Kpi label="Max inland reach" value={m ? `${fmtInt(m.maxInland)} m` : '—'} sub={m ? `peak ${fmtInt(m.peakInland)} m` : undefined} icon={<Gauge size={10} />} />}
+          </>}
           <Kpi label="Buildings affected" value={m ? fmtInt(m.buildingsAffected) : '—'} sub={m ? `of ${fmtInt(m.buildingsTotal)}` : undefined} icon={<Building2 size={10} />} tone={m && m.buildingsAffected > 0 ? 'warn' : undefined} />
           <Kpi label="Buildings destroyed" value={m ? fmtInt(m.buildingsDestroyed) : '—'} icon={<Building2 size={10} />} tone={m && m.buildingsDestroyed > 0 ? 'danger' : undefined} />
           <Kpi label="Undamaged" value={m ? fmtInt(m.buildingsUndamaged) : '—'} sub="buildings" icon={<Building2 size={10} />} tone="ok" />
           <Kpi label="Vehicles displaced" value={m ? fmtInt(m.vehiclesDisplaced) : '—'} sub={m ? `of ${fmtInt(m.vehiclesTotal)}` : undefined} icon={<Car size={10} />} />
-          <Kpi label="Trees affected" value={m ? fmtInt(m.treesAffected) : '—'} sub={m ? `${fmtInt(m.treesUprooted)} uprooted` : undefined} icon={<Trees size={10} />} />
+          <Kpi label="Trees affected" value={m ? fmtInt(m.treesAffected) : '—'} sub={m ? `${fmtInt(m.treesUprooted)} uprooted${volcano ? ` · ${fmtInt(volcano.treesBurned)} burned` : ''}` : undefined} icon={<Trees size={10} />} />
           <Kpi label="Debris generated" value={m ? fmtInt(m.debrisGenerated) : '—'} sub={m ? `${fmtInt(m.debrisActive)} simulated` : undefined} icon={<Layers size={10} />} />
         </div>
 
         <div className="flex rounded-md bg-navy-950/70 p-0.5 text-[11px]" role="tablist" aria-label="Chart group">
-          {([...(storm ? [['storm', 'Storm'] as const] : []), ['flood', 'Flooding'], ['damage', 'Damage'], ['zones', 'Zones']] as const).map(([id, label]) => (
+          {tabs.map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`flex-1 rounded px-2 py-1 ${tab === id ? 'bg-accent-400/20 text-accent-300' : 'text-slate-400 hover:text-slate-200'}`}>
               {label}
             </button>
@@ -163,6 +181,48 @@ export function AnalyticsPanel() {
                   <Tooltip {...TOOLTIP} formatter={(v) => [`${fmtInt(Number(v))} mm`, 'Rainfall']} labelFormatter={(l) => `t = ${l} s`} />
                   <Area type="monotone" dataKey="rainTotal" stroke={SERIES[0]} strokeWidth={2} fill={SERIES[0]} fillOpacity={0.18} isAnimationActive={false} dot={false} />
                 </AreaChart>
+              </ChartCard>
+            </>
+          )}
+          {tab === 'eruption' && volcano && (
+            <>
+              <ChartCard title="Area covered (ha)">
+                <LineChart data={series} margin={{ top: 4, right: 6, left: -18, bottom: 0 }}>
+                  <CartesianGrid {...GRID} />
+                  <XAxis dataKey="t" {...AXIS} tickFormatter={(v: number) => `${Math.round(v)}s`} />
+                  <YAxis {...AXIS} />
+                  <Tooltip {...TOOLTIP} formatter={(v, n) => [`${Number(v).toFixed(1)} ha`, n === 'lavaArea' ? 'Lava' : 'Pyroclastic flows']} labelFormatter={(l) => `t = ${l} s`} />
+                  <Legend wrapperStyle={{ fontSize: 10 }} formatter={(v) => (v === 'lavaArea' ? 'Lava' : 'Pyroclastic flows')} />
+                  <Line type="monotone" dataKey="lavaArea" stroke={SERIES[1]} strokeWidth={2} dot={false} isAnimationActive={false} />
+                  <Line type="monotone" dataKey="pdcArea" stroke={SERIES[0]} strokeWidth={2} dot={false} isAnimationActive={false} />
+                </LineChart>
+              </ChartCard>
+              <ChartCard title="Ash column height (km)">
+                <LineChart data={series} margin={{ top: 4, right: 6, left: -18, bottom: 0 }}>
+                  <CartesianGrid {...GRID} />
+                  <XAxis dataKey="t" {...AXIS} tickFormatter={(v: number) => `${Math.round(v)}s`} />
+                  <YAxis {...AXIS} />
+                  <Tooltip {...TOOLTIP} formatter={(v) => [`${Number(v).toFixed(1)} km`, 'Column height']} labelFormatter={(l) => `t = ${l} s`} />
+                  <Line type="monotone" dataKey="columnHeight" stroke={SERIES[6]} strokeWidth={2} dot={false} isAnimationActive={false} />
+                </LineChart>
+              </ChartCard>
+              <ChartCard title="Average ash on the town (cm)">
+                <AreaChart data={series} margin={{ top: 4, right: 6, left: -18, bottom: 0 }}>
+                  <CartesianGrid {...GRID} />
+                  <XAxis dataKey="t" {...AXIS} tickFormatter={(v: number) => `${Math.round(v)}s`} />
+                  <YAxis {...AXIS} />
+                  <Tooltip {...TOOLTIP} formatter={(v) => [`${Number(v).toFixed(1)} cm`, 'Ash']} labelFormatter={(l) => `t = ${l} s`} />
+                  <Area type="monotone" dataKey="townAsh" stroke={SERIES[2]} strokeWidth={2} fill={SERIES[2]} fillOpacity={0.18} isAnimationActive={false} dot={false} />
+                </AreaChart>
+              </ChartCard>
+              <ChartCard title="Buildings damaged by each hazard">
+                <BarChart data={hazardData} layout="vertical" margin={{ top: 2, right: 8, left: 8, bottom: 0 }}>
+                  <CartesianGrid {...GRID} horizontal={false} vertical />
+                  <XAxis type="number" {...AXIS} allowDecimals={false} />
+                  <YAxis type="category" dataKey="name" {...AXIS} width={90} interval={0} />
+                  <Tooltip {...TOOLTIP} cursor={{ fill: 'rgba(255,255,255,0.04)' }} formatter={(v) => [fmtInt(Number(v)), 'Buildings']} />
+                  <Bar dataKey="count" fill={SERIES[1]} radius={[0, 4, 4, 0]} isAnimationActive={false} />
+                </BarChart>
               </ChartCard>
             </>
           )}

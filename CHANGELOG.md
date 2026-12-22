@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] — 2026-12-22
+
+### Added
+
+- **Volcanic eruption module** with eight scenarios: full eruption, Strombolian fountains, runny
+  lava flood, fissure near the town, Vulcanian bombardment, ash burial, Plinian catastrophe and
+  rain-triggered mudflow. A volcano is added inland of any available environment.
+- Simulated lava (cooling Bingham fluid), pyroclastic flows, ashfall, volcanic bombs, mudflows
+  and building fires, each with its own damage model.
+- Rendering: glowing crusted lava, wind-bent ash column, pyroclastic clouds, bombs, falling and
+  settled ash, darkened sky, fires, steam at the sea, burned and flattened trees.
+- Eruption analytics, damage by hazard, lava and ash overlays, extra CSV columns and comparison
+  rows, a live eruption readout, and cameras that frame the volcano and follow the leading flow.
+
+### Changed
+
+- The environment has a `volcanoHeight` setting, which is 0 outside the volcano module. The
+  scenario schema version is still 1. Tsunami and hurricane results are unchanged.
+
 ## [0.3.0] — 2026-12-18
 
 ### Added

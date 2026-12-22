@@ -34,6 +34,9 @@ export function elevationColor(h: number): [number, number, number] {
   return stops[stops.length - 1][1];
 }
 
+/** Ash thickness (m) at the top of the ash overlay's scale. */
+export const ASH_OVERLAY_MAX = 0.6;
+
 export const ZONE_COLORS: [number, number, number][] = [
   [0.1, 0.3, 0.6],
   [0.94, 0.27, 0.27],

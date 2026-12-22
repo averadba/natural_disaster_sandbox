@@ -8,7 +8,7 @@ export type DisasterId = 'tsunami' | 'tornado' | 'hurricane' | 'earthquake' | 'w
 export interface ParamDef {
   key: string;
   label: string;
-  group: 'storm' | 'wave' | 'environment' | 'structure' | 'simulation';
+  group: 'storm' | 'eruption' | 'flow' | 'wave' | 'environment' | 'structure' | 'simulation';
   /** Which config object the value lives in. */
   target: 'params' | 'environment';
   kind: 'number' | 'select' | 'boolean';
@@ -65,6 +65,31 @@ export interface WeatherState {
   seaLevel: number;
 }
 
+/** Eruption state used by the renderer. Grids share the simulation grid. */
+export interface VolcanoState {
+  /** Per cell: lava thickness (m) and temperature (1 = at the vent, 0 = just solid, below 0 = cooler rock). */
+  lava: Float32Array;
+  /** Per cell: depth (m) and velocity x, z (m/s); null when no pyroclastic flow is moving. */
+  pyroclastic: Float32Array | null;
+  /** Ash thickness (m); included only when metrics were refreshed. */
+  ash: Float32Array | null;
+  /** BOMB_STRIDE floats per airborne bomb. */
+  bombs: Float32Array;
+  /** 1 per burning building. */
+  burning: Uint8Array;
+  /** Real column height (km). */
+  columnHeight: number;
+  /** Explosive and effusive strength relative to their peaks, 0..1. */
+  explosivity: number;
+  effusion: number;
+  /** Loss of daylight, 0..1. */
+  darkness: number;
+  /** Mean ash thickness over the town (m). */
+  townAsh: number;
+  windHeading: number;
+  windSpeed: number;
+}
+
 /** Packed per-frame state transferred from the simulation (worker) to the renderer. */
 export interface SimSnapshot {
   time: number;
@@ -76,7 +101,7 @@ export interface SimSnapshot {
   maxDepth: Float32Array | null;
   /** Damage index per building (0..1). */
   buildingDamage: Float32Array;
-  /** 0 standing, 1 affected, 2 uprooted and carried by the water, 3 blown down in place. */
+  /** 0 standing, 1 affected, 2 uprooted and carried by the water, 3 blown down in place, 4 burned. */
   treeState: Uint8Array;
   /** 0 parked, 1 displaced. */
   vehicleState: Uint8Array;
@@ -86,6 +111,8 @@ export interface SimSnapshot {
   metrics: SimMetrics | null;
   /** Null for disasters without their own weather. */
   weather: WeatherState | null;
+  /** Volcanic eruptions only. */
+  volcano: VolcanoState | null;
   newSeries: SeriesPoint[];
   events: SimEvent[];
   /** Wall-clock ms spent stepping physics for this snapshot. */

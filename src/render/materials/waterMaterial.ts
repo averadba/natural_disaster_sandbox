@@ -129,6 +129,8 @@ const FRAGMENT = /* glsl */ `
   uniform vec3 uDeep;
   uniform vec3 uShallow;
   uniform vec3 uMud;
+  /** 1 = water on land is a mudflow: opaque, brown, with brown froth. */
+  uniform float uLahar;
   uniform float uTime;
   uniform int uMode;
   uniform float uOverlayOpacity;
@@ -162,18 +164,21 @@ const FRAGMENT = /* glsl */ `
     vec3 sky = mix(uSkyHorizon, uSkyTop, clamp(R.y * 1.6, 0.0, 1.0));
     float dT = 1.0 - exp(-vDepth / 7.0);
     vec3 body = mix(uShallow, uDeep, dT);
-    body = mix(body, uMud, vLand * 0.7);
+    float lahar = uLahar * vLand;
+    body = mix(body, uMud, max(vLand * 0.7, lahar));
     float diff = max(dot(N, uSunDir), 0.0);
     vec3 col = body * (0.35 + 0.65 * diff) * uLight;
-    col = mix(col, sky, fres * (0.8 - 0.45 * vLand));
+    col = mix(col, sky, fres * (0.8 - 0.45 * vLand) * (1.0 - 0.6 * lahar));
     float spec = pow(max(dot(R, uSunDir), 0.0), 240.0);
     col += uSunColor * spec * 2.2 * uLight;
 
     float fn = vnoise(q * 0.32 + vec2(t * 0.35, -t * 0.2)) * 0.6 + vnoise(q * 1.15 - t * 0.7) * 0.4;
     float shore = (1.0 - smoothstep(0.0, 0.45, vDepth)) * 0.4 * (1.0 - 0.75 * vLand);
     float foam = clamp((vFoam * (1.0 - 0.35 * vLand) + shore) * smoothstep(0.38, 0.75, fn + vFoam * 0.3), 0.0, 1.0);
-    col = mix(col, vec3(0.92, 0.95, 0.97) * (0.55 + 0.45 * uLight), foam * 0.9);
+    vec3 froth = mix(vec3(0.92, 0.95, 0.97) * (0.55 + 0.45 * uLight), uMud * 2.2 * uLight, lahar);
+    col = mix(col, froth, foam * 0.9);
     float alpha = clamp(0.5 + dT * 0.47 + vLand * 0.25 + foam * 0.4 + fres * 0.25, 0.0, 0.97);
+    alpha = mix(alpha, 0.97, lahar);
 
     if (uMode == 1) {
       // Emphasise inundation over land; offshore water is only lightly tinted.
@@ -213,6 +218,7 @@ function baseUniforms(): WaterUniforms {
     uSkyHorizon: { value: new THREE.Color(0.75, 0.85, 0.93) },
     uDeep: { value: new THREE.Color(0.02, 0.12, 0.22) },
     uShallow: { value: new THREE.Color(0.06, 0.42, 0.48) },
+    uLahar: { value: 0 },
     uMud: { value: new THREE.Color(0.3, 0.27, 0.18) },
     uMode: { value: 0 },
     uOverlayOpacity: { value: 0.75 },

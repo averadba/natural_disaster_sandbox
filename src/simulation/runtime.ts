@@ -16,4 +16,9 @@ export const runtime = {
   maxDepthVersion: 0,
   /** Damage index per building at the last snapshot (for overlay generation). */
   buildingDamage: null as Float32Array | null,
+  /** Latest ash thickness per cell (m); kept between the snapshots that carry it. */
+  ash: null as Float32Array | null,
+  ashVersion: 0,
+  /** Smoothed loss of daylight under ash, 0..1, written once per frame by the scene. */
+  dim: 0,
 };

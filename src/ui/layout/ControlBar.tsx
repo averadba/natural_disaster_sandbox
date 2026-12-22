@@ -16,7 +16,7 @@ const CAMERAS: { id: CameraMode; label: string; icon: React.ReactNode }[] = [
   { id: 'street', label: 'Street level', icon: <Building size={15} /> },
   { id: 'firstperson', label: 'First-person (drag to look, WASD to walk)', icon: <Footprints size={15} /> },
   { id: 'aerial', label: 'Aerial flyover', icon: <Plane size={15} /> },
-  { id: 'wave', label: 'Follow wave front', icon: <Waves size={15} /> },
+  { id: 'wave', label: 'Follow the leading wave or flow', icon: <Waves size={15} /> },
 ];
 
 const recorder = new CanvasRecorder();

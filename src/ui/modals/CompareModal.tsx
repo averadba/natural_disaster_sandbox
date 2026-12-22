@@ -5,9 +5,25 @@ import { Modal } from '../common/Modal';
 import { deleteRun, listRuns, type SavedRun } from '../../persistence/scenario';
 import { fmtArea, fmtInt, pctDiff } from '../common/format';
 import { AXIS, GRID, SERIES, TOOLTIP } from '../panels/chartTheme';
-import type { SeriesPoint, SimMetrics } from '../../engine/analytics/metrics';
+import type { SeriesPoint, SimMetrics, VolcanoMetrics } from '../../engine/analytics/metrics';
 
-const ROWS: { label: string; get: (m: SimMetrics) => number; fmt: (v: number) => string; lowerIsBetter: boolean }[] = [
+interface Row {
+  label: string;
+  get: (m: SimMetrics) => number;
+  fmt: (v: number) => string;
+  lowerIsBetter: boolean;
+}
+
+const volcanoRow = (label: string, get: (v: VolcanoMetrics) => number, fmt: (v: number) => string): Row => ({ label, get: (m) => (m.volcano ? get(m.volcano) : 0), fmt, lowerIsBetter: true });
+
+/** Shown when either run is an eruption. */
+const VOLCANO_ROWS: Row[] = [
+  volcanoRow('Lava area', (v) => v.lavaArea, fmtArea),
+  volcanoRow('Pyroclastic flow area', (v) => v.pdcArea, fmtArea),
+  volcanoRow('Average ash on town', (v) => v.townAsh * 100, (v) => `${v.toFixed(1)} cm`),
+];
+
+const ROWS: Row[] = [
   { label: 'Peak flooded area', get: (m) => m.peakFloodedArea, fmt: fmtArea, lowerIsBetter: true },
   { label: 'Peak max depth', get: (m) => m.peakMaxDepth, fmt: (v) => `${v.toFixed(2)} m`, lowerIsBetter: true },
   { label: 'Peak inland reach', get: (m) => m.peakInland, fmt: (v) => `${fmtInt(v)} m`, lowerIsBetter: true },
@@ -25,6 +41,11 @@ const METRIC_OPTIONS: { key: keyof SeriesPoint; label: string; unit: string }[] 
   { key: 'buildingsAffected', label: 'Buildings affected', unit: '' },
   { key: 'buildingsDestroyed', label: 'Buildings destroyed', unit: '' },
   { key: 'inland', label: 'Inland reach', unit: 'm' },
+];
+const VOLCANO_METRIC_OPTIONS: typeof METRIC_OPTIONS = [
+  { key: 'lavaArea', label: 'Lava area', unit: 'ha' },
+  { key: 'pdcArea', label: 'Pyroclastic flow area', unit: 'ha' },
+  { key: 'townAsh', label: 'Average ash on town', unit: 'cm' },
 ];
 
 export function CompareModal({ onClose }: { onClose: () => void }) {
@@ -44,7 +65,8 @@ export function CompareModal({ onClose }: { onClose: () => void }) {
   }, [ra, rb, metric]);
 
   const diffs = ra && rb ? paramDiffs(ra, rb) : [];
-  const mOpt = METRIC_OPTIONS.find((o) => o.key === metric);
+  const metricOptions = ra?.summary.volcano || rb?.summary.volcano ? [...METRIC_OPTIONS, ...VOLCANO_METRIC_OPTIONS] : METRIC_OPTIONS;
+  const mOpt = metricOptions.find((o) => o.key === metric);
 
   return (
     <Modal title="Scenario comparison" onClose={onClose} icon={<GitCompare size={16} className="text-accent-400" />} wide>
@@ -80,7 +102,7 @@ export function CompareModal({ onClose }: { onClose: () => void }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5 font-mono tabular-nums">
-                  {ROWS.map((r) => {
+                  {[...(ra.summary.volcano || rb.summary.volcano ? VOLCANO_ROWS : []), ...ROWS].map((r) => {
                     const va = r.get(ra.summary);
                     const vb = r.get(rb.summary);
                     const better = vb === va ? null : (vb < va) === r.lowerIsBetter;
@@ -99,7 +121,7 @@ export function CompareModal({ onClose }: { onClose: () => void }) {
                 <div className="mb-1 flex items-center justify-between">
                   <span className="text-xs text-slate-300">Overlaid time series</span>
                   <select className="input w-48" value={metric} onChange={(e) => setMetric(e.target.value as keyof SeriesPoint)} aria-label="Time-series metric">
-                    {METRIC_OPTIONS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+                    {metricOptions.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
                   </select>
                 </div>
                 <div className="h-56">

@@ -63,5 +63,6 @@ UI. Unfinished ones are listed in the disaster menu as *planned*:
 - ⬜ Tornado
 - ⬜ Earthquake (ground motion, structural response)
 - ⬜ Wildfire
-- ⬜ Volcanic eruption (lava flow)
+- ✅ Volcanic eruption — lava, ashfall, bombs, pyroclastic flows, mudflows and fires (gas,
+  volcanic earthquakes, flank collapse and fire spread between buildings are not modelled)
 - ⬜ Landslide

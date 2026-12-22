@@ -21,7 +21,11 @@ export const DEFAULT_ENVIRONMENT: EnvironmentConfig = {
   debrisDensity: 0.5,
   barriers: false,
   barrierHeight: 4,
+  volcanoHeight: 0,
 };
+
+export const DEFAULT_VOLCANO_HEIGHT = 220;
+export const VOLCANO_HEIGHT_RANGE = { min: 120, max: 320 };
 
 export const ENVIRONMENT_PARAM_DEFS: ParamDef[] = [
   // Environment
@@ -53,6 +57,8 @@ export function sanitizeEnvironment(env: EnvironmentConfig): EnvironmentConfig {
     const fallback = DEFAULT_ENVIRONMENT[key] as number;
     (out as Record<string, unknown>)[key] = clamp(Number.isFinite(raw) ? raw : fallback, def.min ?? -Infinity, def.max ?? Infinity);
   }
+  const cone = Number(out.volcanoHeight);
+  out.volcanoHeight = cone > 0 ? clamp(cone, VOLCANO_HEIGHT_RANGE.min, VOLCANO_HEIGHT_RANGE.max) : 0;
   if (typeof out.seed !== 'string' || out.seed.trim() === '') out.seed = DEFAULT_ENVIRONMENT.seed;
   out.seed = out.seed.slice(0, 64);
   out.barriers = Boolean(out.barriers);

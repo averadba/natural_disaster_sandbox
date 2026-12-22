@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { loadJSON, saveJSON, STORAGE_KEYS } from '../persistence/storage';
 
-export type OverlayMode = 'none' | 'depth' | 'velocity' | 'elevation' | 'maxDepth' | 'damage' | 'zones';
+export type OverlayMode = 'none' | 'depth' | 'velocity' | 'elevation' | 'maxDepth' | 'damage' | 'zones' | 'lava' | 'ash';
 export type CameraMode = 'orbit' | 'cinematic' | 'topdown' | 'street' | 'aerial' | 'wave' | 'firstperson';
 export type ModalId = 'help' | 'scenarios' | 'compare' | 'settings' | 'graphics' | null;
 

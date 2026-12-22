@@ -37,10 +37,13 @@ metrics. A disaster module (`src/disasters/types.ts → DisasterModule`) declare
   `dispose()`.
 
 `src/disasters/shared/CoastalSimulation.ts` is the common base for coastal disasters: it runs
-water, damage, debris and analytics. Tsunami and hurricane subclass it and add boundary
+water, damage, debris and analytics. Tsunami, hurricane and volcano subclass it and add boundary
 forcing, events and, for the hurricane, wind, rain and surge through `beforeStep` and
-`applyExtraDamage`. `src/disasters/modules.ts` maps disaster ids to implementations for the
-worker, stores, persistence and UI.
+`applyExtraDamage`. The volcano module steps its own solvers from `src/engine/volcanic` in the
+same hooks; solidified lava raises the water solver's bed, and mudflows are water released into
+that solver. `src/disasters/modules.ts` maps disaster ids to implementations for the
+worker, stores, persistence and UI. Its `environmentFor` adds a volcano to the environment for
+eruptions and removes it for every other disaster.
 
 The registry (`src/disasters/registry.ts`) lists all disasters; unimplemented entries are
 present as *planned* placeholders so the menu shows the roadmap without pretending they
@@ -79,6 +82,9 @@ No `SharedArrayBuffer` is used, so no cross-origin isolation headers are needed.
   for the far ocean. Building façades are injected via `onBeforeCompile`.
 - Quality presets (`state/settingsStore.ts`) control pixel ratio, shadows, grid
   resolution, object counts and effects. `FrameProbe` measures FPS and recommends a preset.
+
+- `render/volcano` draws the eruption. Lava and pyroclastic clouds follow the simulated fields;
+  ash is sent only when it has been updated, so `runtime.ash` keeps the latest copy.
 
 ### Persistence
 

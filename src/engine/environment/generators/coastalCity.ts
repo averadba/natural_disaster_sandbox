@@ -1,4 +1,5 @@
 import { Rng } from '../../../core/rng';
+import { volcanoShape } from '../../terrain/volcano';
 import { createTerrain, canalCentreX, type CanalSpec } from '../../terrain/terrain';
 import type { BridgeSpec, BuildingSpec, BuildingType, EnvironmentConfig, Rect, RoadSegment, TreeSpec, World } from '../types';
 import {
@@ -24,7 +25,8 @@ const BLOCK = 96;
  */
 export function generateCoastalCity(config: EnvironmentConfig): World {
   const rng = new Rng(`${config.seed}:city`);
-  const canal: CanalSpec = { x0: Math.round(rng.range(-320, 320)), width: 26, bedElevation: -2.6, length: 620, meander: 35 };
+  const canal: CanalSpec = { x0: Math.round(rng.range(-320, 320)), width: 26, bedElevation: -2.6, length: config.volcanoHeight > 0 ? 260 : 620, meander: 35 };
+  const volcano = volcanoShape(config);
   const terrain = createTerrain({
     seed: config.seed,
     shoreZ: SHORE_Z,
@@ -37,6 +39,7 @@ export function generateCoastalCity(config: EnvironmentConfig): World {
     flattenDistance: 700,
     beachWidth: 40,
     canal,
+    volcano,
   });
 
   const nearCanal = (x: number, z: number, margin: number): boolean => {
@@ -76,7 +79,7 @@ export function generateCoastalCity(config: EnvironmentConfig): World {
     bridges.push({ x: canalCentreX(canal, z), z, w: canal.width + 16, d: 16, deckY: Math.max(2.2, terrain.height(canal.x0 + canal.width, z)) + 0.4 });
   }
 
-  const centre = { x: rng.range(-220, 220), z: zStart + 280 };
+  const centre = { x: rng.range(-220, 220), z: zStart + (volcano ? 110 : 280) };
   const buildings: BuildingSpec[] = [];
   const trees: TreeSpec[] = [];
   const parks: Rect[] = [];
@@ -239,5 +242,6 @@ export function generateCoastalCity(config: EnvironmentConfig): World {
     streetlights,
     bridges,
     canal: { points: canalPoints, width: canal.width },
+    volcano,
   };
 }

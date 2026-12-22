@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Expand, FolderOpen, GitCompare, HelpCircle, MonitorCog, Settings, Shrink, Waves, Wind } from 'lucide-react';
+import { ChevronDown, Expand, FolderOpen, GitCompare, HelpCircle, MonitorCog, Mountain, Settings, Shrink, Waves, Wind } from 'lucide-react';
 import { DISASTERS } from '../../disasters/registry';
 import { getDisasterModule, isActiveDisaster } from '../../disasters/modules';
 import { ENVIRONMENTS } from '../../engine/environment/generate';
@@ -82,7 +82,7 @@ export function TopBar() {
     <header className="panel z-30 flex h-12 shrink-0 items-center gap-2 border-b px-3">
       <Logo />
       <div className="mx-2 hidden h-6 w-px bg-white/10 md:block" />
-      <Menu label={getDisasterModule(disaster).name} icon={disaster === 'hurricane' ? <Wind size={14} className="text-accent-400" /> : <Waves size={14} className="text-accent-400" />}>
+      <Menu label={getDisasterModule(disaster).name} icon={disaster === 'hurricane' ? <Wind size={14} className="text-accent-400" /> : disaster === 'volcano' ? <Mountain size={14} className="text-accent-400" /> : <Waves size={14} className="text-accent-400" />}>
         {(close) => (
           <>
             {locked && <p className="px-3 py-2 text-[11px] text-amber-300">Reset the simulation to change disasters.</p>}

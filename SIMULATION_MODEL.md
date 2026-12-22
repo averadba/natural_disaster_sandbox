@@ -126,6 +126,46 @@ time.
 Not modelled: airborne debris, sheltering between buildings, changes of wind across the domain,
 tornadoes, and storm weakening after landfall.
 
+## Volcanic eruption
+
+`src/disasters/volcano` combines five hazards from `src/engine/volcanic`. All stages are spread
+over the run: activity starts at 4–12% of the duration, peaks at 45% and ends at 86%.
+
+- **Volcano** (`src/engine/terrain/volcano.ts`): a cone of radius 430 m centred 480 m inland, with
+  profile `H·(1 − s)^1.5`, gullies and a crater breached towards the town. The default height of
+  220 m is that of a small cone; real stratovolcanoes are far larger. No buildings stand on it.
+- **Lava** (`LavaFlow.ts`): a depth-averaged Bingham fluid. Viscosity at 1400 K is a setting;
+  viscosity and yield strength rise exponentially as lava cools by radiation (reduced for the
+  insulating crust) or, much faster, in water. Below 1000 K it becomes rock and raises the ground
+  for lava and water alike. Lava runs **60× faster than in reality**; other hazards run in real
+  time. A 480 s run therefore shows 8 hours of flow.
+- **Pyroclastic flows** (`PyroclasticFlow.ts`): a depth-averaged granular current with Voellmy
+  friction (`ξ = 1500 m/s²`), pressure-driven spreading and settling that finally stops it. Each
+  flow is released over 14 s. Cloud density is 12 kg/m³ and speed is capped at 90 m/s. Buildings
+  taller than 15 m act as walls while they stand. Volume and friction are settings.
+- **Ash** (`ashfall.ts`): the total thickness 500 m downwind is a **setting**. It decays
+  exponentially away from the vent (after Pyle, 1989) with a heuristic downwind weighting, and
+  accumulates in proportion to eruption strength. Column height sets the magma flux shown,
+  through Mastin et al. (2009): `H = 2.00·Q^0.241`. It does not set ash thickness.
+- **Bombs** (`Bombs.ts`): ballistic paths with quadratic air drag, at most 160 in the air.
+- **Mudflow**: rain releases the configured volume on the seaward flank over 100 s, from 66% of
+  the run. It uses the water solver, so it flows like water; only its load on buildings is
+  scaled by 1.7 for density. Mud rheology and deposits are not modelled.
+
+Damage (`volcanicDamage.ts`) is added to the shared damage index:
+
+- Ash load `ρ·g·h` (1000 kg/m³ dry, 1500 kg/m³ wet) against roof strength: wood 2.5, masonry 3.5,
+  steel 4.5, reinforced concrete 8 kPa. Taller buildings lose a smaller share of themselves.
+- Pyroclastic dynamic pressure `½ρv²` against 4, 7, 14 and 22 kPa for the same materials.
+- Lava damages buildings steadily while hot lava touches them. Bombs damage by impact energy.
+- Lava, pyroclastic flows and bombs can ignite buildings. A fire burns out at a damage level set
+  by the material and does not spread.
+
+A building can be counted under several hazards in *Buildings damaged by each hazard*.
+
+Not modelled: gas and heat effects on people, volcanic earthquakes, flank collapse, lightning,
+fire spread, ash drifting or washing off roofs, and lava tubes.
+
 ## Structural damage
 
 `src/engine/damage/damageModel.ts`, evaluated every 0.25 simulated seconds per building
@@ -173,6 +213,9 @@ of the simulation.
 - Water surface shading, foam, spray, rain, sky, lighting, building façades.
 - Fine-scale surface detail between grid cells (the mesh interpolates the grid).
 - The ocean outside the simulated domain (animated, not solved).
+- The ash column (its height follows the simulation but is drawn shorter than real), lava
+  fountains, falling ash, smoke, flames and steam. Bombs are at their simulated positions but
+  drawn larger. Pyroclastic clouds are particles placed and moved by the simulated flow.
 - Rain streaks, wind audio and the direction in which trees fall.
 - Tree sway, debris tumbling orientation, rubble appearance.
 
@@ -191,12 +234,20 @@ of the simulation.
 - Hurricane sanity runs on the default city (n = 112): Category 1 → ~11 ha peak flooding, none
   destroyed; Category 3 → ~35 ha, none destroyed; Category 5 → ~64 ha, ~340 destroyed; slow
   rainmaker → ~69 ha, mostly shallow rainwater.
+- Volcano tests: crater and building-free cone, lava volume conservation, viscosity and water
+  cooling effects, pyroclastic flows that accelerate and stop, friction, ash decay and drift, roof
+  loads, determinism, and ordered outcomes across scenarios.
+- Volcano sanity runs on the default city (n = 112, 865 buildings), buildings destroyed: full
+  eruption 223, Strombolian 30, lava flood 409, fissure 90, Vulcanian 11, ash burial 4 (430
+  damaged by ash), Plinian 263, mudflow 70 with ~37 ha flooded. Plausible, not calibrated.
 - Sanity runs on the default city (n = 160, 480 s): 3 m waves → ~17 ha flooded, few
   damaged buildings; 6 m → ~33 ha, ~590 m inland reach; 14 m → ~78 ha, majority of
   waterfront destroyed. These trends are plausible, not calibrated.
 
 ## Known limitations
 
+- The volcano and its hazards are scaled down to fit a 1.6 km domain, and hazards run on
+  different clocks, so arrival times cannot be compared between them.
 - No advection/inertial terms beyond local-inertial; bores and wave breaking are not
   resolved, so near-shore wave shape is smoothed.
 - Coarse grid (≈7–14 m): individual streets and small buildings are sub-grid.

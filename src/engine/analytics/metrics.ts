@@ -23,6 +23,33 @@ export interface StormMetrics {
   buildingsWindDamaged: number;
 }
 
+/** Eruption state and impact by hazard (volcano module only). */
+export interface VolcanoMetrics {
+  /** Column height (km) and erupted magma flux (m³/s, dense-rock equivalent). */
+  columnHeight: number;
+  magmaFlux: number;
+  /** Mean ash thickness over land beyond the cone (m). */
+  townAsh: number;
+  /** Area covered (m²), volume erupted (m³) and farthest distance from the summit (m). */
+  lavaArea: number;
+  lavaVolume: number;
+  lavaReach: number;
+  /** Area swept by pyroclastic flows (m²). */
+  pdcArea: number;
+  pdcPeakSpeed: number;
+  pdcActive: boolean;
+  laharActive: boolean;
+  bombsLanded: number;
+  bombHits: number;
+  buildingsBurning: number;
+  treesBurned: number;
+  /** Buildings with at least minor damage attributable to each hazard. */
+  damagedBy: { lava: number; ash: number; pyroclastic: number; bombs: number; fire: number };
+  /** Leading edge of the active flow, for the following camera (m). */
+  frontX: number;
+  frontZ: number;
+}
+
 /** Aggregate impact statistics derived directly from simulation state. */
 export interface SimMetrics {
   time: number;
@@ -68,6 +95,7 @@ export interface SimMetrics {
   frontZ: number;
   /** Absent in runs saved before storms were supported. */
   storm?: StormMetrics | null;
+  volcano?: VolcanoMetrics | null;
 }
 
 export interface SeriesPoint {
@@ -84,6 +112,12 @@ export interface SeriesPoint {
   gust?: number;
   seaLevel?: number;
   rainTotal?: number;
+  columnHeight?: number;
+  /** cm */
+  townAsh?: number;
+  /** hectares */
+  lavaArea?: number;
+  pdcArea?: number;
 }
 
 export interface MetricsInput {
@@ -112,6 +146,7 @@ export interface MetricsInput {
    */
   seaReachLevel?: number | null;
   storm?: StormMetrics | null;
+  volcano?: VolcanoMetrics | null;
 }
 
 export function emptyStateCounts(): number[] {
@@ -206,7 +241,7 @@ export function computeMetrics(inp: MetricsInput): SimMetrics {
   let treesUprooted = 0;
   for (let i = 0; i < inp.treeState.length; i++) {
     if (inp.treeState[i] >= 1) treesAffected++;
-    if (inp.treeState[i] >= 2) treesUprooted++;
+    if (inp.treeState[i] === 2 || inp.treeState[i] === 3) treesUprooted++;
   }
   let vehiclesDisplaced = 0;
   for (let i = 0; i < inp.vehicleState.length; i++) if (inp.vehicleState[i]) vehiclesDisplaced++;
@@ -249,6 +284,7 @@ export function computeMetrics(inp: MetricsInput): SimMetrics {
     })),
     frontZ: Number.isFinite(frontZ) ? frontZ : -half,
     storm: inp.storm ?? null,
+    volcano: inp.volcano ?? null,
   };
 }
 
@@ -263,5 +299,6 @@ export function toSeriesPoint(m: SimMetrics): SeriesPoint {
     meanVelocity: m.meanVelocity,
     inland: m.maxInland,
     ...(m.storm ? { windSpeed: m.storm.windSpeed, gust: m.storm.gust, seaLevel: m.storm.seaLevel, rainTotal: m.storm.rainTotal } : {}),
+    ...(m.volcano ? { columnHeight: m.volcano.columnHeight, townAsh: m.volcano.townAsh * 100, lavaArea: m.volcano.lavaArea / 10000, pdcArea: m.volcano.pdcArea / 10000 } : {}),
   };
 }

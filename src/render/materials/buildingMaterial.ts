@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ASH_GLSL, ashCover } from './ashUniforms';
 
 /**
  * Building material: MeshStandardMaterial extended (onBeforeCompile) with a procedural
@@ -18,6 +19,7 @@ export function createBuildingMaterial(opts: BuildingMaterialOptions): THREE.Mes
   mat.userData.uNight = uNight;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uNight = uNight;
+    shader.uniforms.uAsh = ashCover;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -46,6 +48,7 @@ export function createBuildingMaterial(opts: BuildingMaterialOptions): THREE.Mes
         '#include <common>',
         `#include <common>
         uniform float uNight;
+        uniform float uAsh;
         varying vec3 vFacade;
         varying vec3 vFacadeN;
         varying float vSeed;
@@ -65,7 +68,8 @@ export function createBuildingMaterial(opts: BuildingMaterialOptions): THREE.Mes
         float lit = step(0.55, bHash(floor(cellW) + vSeed * 7.13));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.14, 0.2) + 0.12 * lit * uNight, win * 0.82);
         float roofDark = step(0.5, vFacadeN.y) * 0.12;
-        diffuseColor.rgb *= 1.0 - roofDark;`,
+        diffuseColor.rgb *= 1.0 - roofDark;
+        diffuseColor.rgb = mix(diffuseColor.rgb, ${ASH_GLSL}, uAsh * (0.12 + 0.83 * smoothstep(0.2, 0.55, vFacadeN.y)));`,
       )
       .replace(
         '#include <emissivemap_fragment>',

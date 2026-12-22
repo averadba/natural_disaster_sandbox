@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { runtime } from '../../simulation/runtime';
 import { useSim } from '../../state/simStore';
@@ -17,6 +17,9 @@ import { FlowVectors } from '../overlays/FlowVectors';
 import { Rain, Spray } from '../effects/Weather';
 import { CameraRig } from '../camera/CameraRig';
 import { SkyDome } from '../effects/SkyDome';
+import { EruptionEffects } from '../volcano/Eruption';
+import { LavaSurface } from '../volcano/LavaSurface';
+import { ashCover, coverFor } from '../materials/ashUniforms';
 import { FrameProbe } from './FrameProbe';
 
 export function SceneContents() {
@@ -35,6 +38,9 @@ export function SceneContents() {
   const simWorld = useMemo(() => runtime.simWorld, [worldVersion]);
   const { scene } = useThree();
   const light = useRef<THREE.DirectionalLight>(null);
+  const sky = useRef<THREE.HemisphereLight>(null);
+  const ambient = useRef<THREE.AmbientLight>(null);
+  const ashFog = useMemo(() => new THREE.Color(0.17, 0.155, 0.145).multiplyScalar(0.3 + 0.7 * atmosphere.light), [atmosphere]);
   const shadows = graphics.shadows !== 'off';
 
   useEffect(() => {
@@ -49,14 +55,31 @@ export function SceneContents() {
     l.target.updateMatrixWorld();
   }, []);
 
+  // Thick ash blots out the sun: every light source dims and the haze closes in.
+  useFrame((_, delta) => {
+    const v = runtime.snapshot?.volcano;
+    const target = v?.darkness ?? 0;
+    runtime.dim += (target - runtime.dim) * (runtime.snapshot?.time === 0 ? 1 : 1 - Math.exp(-1.5 * delta));
+    ashCover.value = v ? coverFor(v.townAsh) : 0;
+    const dim = runtime.dim;
+    if (light.current) light.current.intensity = atmosphere.sunIntensity * (1 - 0.92 * dim);
+    if (sky.current) sky.current.intensity = atmosphere.ambient * (1 - 0.7 * dim);
+    if (ambient.current) ambient.current.intensity = atmosphere.ambient * 0.35 * (1 - 0.7 * dim);
+    if (scene.fog instanceof THREE.FogExp2) {
+      scene.fog.density = atmosphere.fogDensity + 0.0011 * dim;
+      scene.fog.color.copy(atmosphere.fogColor).lerp(ashFog, dim);
+    }
+    if (scene.background instanceof THREE.Color) scene.background.copy(atmosphere.horizon).lerp(ashFog, dim);
+  });
+
   const sunPos = useMemo(() => atmosphere.sunDir.clone().multiplyScalar(1400), [atmosphere]);
   const shadowSize = graphics.shadows === 'high' ? 4096 : 2048;
 
   return (
     <>
       <SkyDome atmosphere={atmosphere} />
-      <hemisphereLight args={[atmosphere.skyTop, new THREE.Color(0x4a4236), atmosphere.ambient]} />
-      <ambientLight intensity={atmosphere.ambient * 0.35} />
+      <hemisphereLight ref={sky} args={[atmosphere.skyTop, new THREE.Color(0x4a4236), atmosphere.ambient]} />
+      <ambientLight ref={ambient} intensity={atmosphere.ambient * 0.35} />
       <directionalLight
         ref={light}
         position={sunPos.toArray()}
@@ -81,13 +104,19 @@ export function SceneContents() {
           <Buildings world={world} castShadow={shadows} night={atmosphere.night} />
           <Vegetation world={world} castShadow={shadows && graphics.shadows === 'high'} />
           <DynamicObjects world={world} debrisLimit={graphics.debrisLimit} castShadow={false} />
-          <Water simWorld={simWorld} atmosphere={atmosphere} quality={graphics.waterQuality} turbulence={turbulence} oceanDepth={world.config.waterDepth} />
+          <Water simWorld={simWorld} atmosphere={atmosphere} quality={graphics.waterQuality} turbulence={turbulence} oceanDepth={world.config.waterDepth} muddy={world.volcano !== null} />
+          {world.volcano && (
+            <>
+              <LavaSurface world={world} simWorld={simWorld} atmosphere={atmosphere} />
+              <EruptionEffects world={world} simWorld={simWorld} volcano={world.volcano} density={graphics.particleDensity} atmosphere={atmosphere} />
+            </>
+          )}
           <GroundOverlay simWorld={simWorld} />
           <FlowVectors simWorld={simWorld} />
           <Spray simWorld={simWorld} density={graphics.particleDensity} />
         </group>
       )}
-      {weather === 'stormy' && <Rain density={graphics.particleDensity} />}
+      {(weather === 'stormy' || world?.volcano) && <Rain density={graphics.particleDensity} />}
       <CameraRig world={world} />
       <FrameProbe />
     </>

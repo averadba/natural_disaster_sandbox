@@ -6,7 +6,7 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { World } from '../../engine/environment/types';
 import { useUi, type CameraMode } from '../../state/uiStore';
 import { useSim } from '../../state/simStore';
-import { cameraBridge, DEFAULT_VIEW } from './cameraBridge';
+import { cameraBridge, DEFAULT_VIEW, VOLCANO_VIEW } from './cameraBridge';
 
 
 interface Transition {
@@ -46,6 +46,7 @@ export function CameraRig({ world }: { world: World | null }) {
   const transition = useRef<Transition | null>(null);
   const fp = useRef({ yaw: 0, pitch: -0.05, dragging: false, lastX: 0, lastY: 0 });
   const mode = useUi((s) => s.cameraMode);
+  const home = world?.volcano ? VOLCANO_VIEW : DEFAULT_VIEW;
   const resetToken = useUi((s) => s.cameraResetToken);
   const viewRequest = useUi((s) => s.viewRequest);
   const tmp = useMemo(() => ({ v: new THREE.Vector3(), f: new THREE.Vector3(), r: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) }), []);
@@ -75,9 +76,18 @@ export function CameraRig({ world }: { world: World | null }) {
   }, [camera, gl]);
 
   useEffect(() => {
-    if (resetToken > 0) startTransition(DEFAULT_VIEW.position, DEFAULT_VIEW.target);
+    if (resetToken > 0) startTransition(home.position, home.target);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetToken]);
+
+  // Switching to or from the volcano changes what there is to see.
+  const shownHome = useRef(DEFAULT_VIEW);
+  useEffect(() => {
+    if (!world || shownHome.current === home) return;
+    shownHome.current = home;
+    if (mode === 'orbit') startTransition(home.position, home.target);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [world, home]);
 
   useEffect(() => {
     if (!viewRequest) return;
@@ -168,7 +178,24 @@ export function CameraRig({ world }: { world: World | null }) {
     const continuous = mode === 'cinematic' || mode === 'wave' || mode === 'firstperson';
     c.enabled = !continuous && !tr;
 
-    if (!tr && mode === 'cinematic') {
+    const volcano = world?.volcano;
+    if (!tr && volcano && mode === 'cinematic') {
+      // Slow arc over the town with the volcano in the background.
+      const a = 0.9 * Math.sin(state.clock.elapsedTime * 0.04 * ui.cameraSpeed);
+      camera.position.lerp(tmp.v.set(volcano.x - Math.sin(a) * 1150, 260 + 90 * Math.sin(state.clock.elapsedTime * 0.07), volcano.z - Math.cos(a) * 1150), 1 - Math.exp(-dt * 1.2));
+      c.target.lerp(tmp.f.set(volcano.x, 130, volcano.z - 160), 1 - Math.exp(-dt * 1.2));
+    } else if (!tr && volcano && world && mode === 'wave') {
+      // Stay ahead of the leading flow, looking back at the vent.
+      const m = useSim.getState().metrics?.volcano;
+      const fx = m?.frontX ?? volcano.x;
+      const fz = m?.frontZ ?? volcano.z;
+      const r = Math.hypot(fx - volcano.x, fz - volcano.z);
+      const ux = r > 30 ? (fx - volcano.x) / r : 0;
+      const uz = r > 30 ? (fz - volcano.z) / r : -1;
+      const ground = Math.max(0, world.terrain.height(fx, fz));
+      camera.position.lerp(tmp.v.set(fx + ux * 230, ground + 120, fz + uz * 230), 1 - Math.exp(-dt * 1.2));
+      c.target.lerp(tmp.f.set(fx - ux * 60, ground + 25, fz - uz * 60), 1 - Math.exp(-dt * 1.2));
+    } else if (!tr && mode === 'cinematic') {
       const t = state.clock.elapsedTime * 0.05 * ui.cameraSpeed;
       const front = useSim.getState().metrics?.frontZ ?? -400;
       const goalPos = tmp.v.set(Math.sin(t) * 650, 95 + 55 * Math.sin(t * 1.7), -620 + 260 * Math.sin(t * 0.8));

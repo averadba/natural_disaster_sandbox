@@ -1,4 +1,6 @@
 import type { EnvironmentConfig, EnvironmentType, World } from './types';
+import { volcanoShape } from '../terrain/volcano';
+import { applyVolcano } from './applyVolcano';
 import { generateCoastalCity } from './generators/coastalCity';
 import { generateResidential } from './generators/residential';
 import { generateRural } from './generators/rural';
@@ -21,6 +23,12 @@ export const ENVIRONMENTS: readonly EnvironmentInfo[] = [
 
 /** Deterministically generates a world from its configuration (same config + seed ⇒ identical world). */
 export function generateWorld(config: EnvironmentConfig): World {
+  const world = generateLandscape(config);
+  const volcano = volcanoShape(config);
+  return volcano ? applyVolcano(world, volcano) : world;
+}
+
+function generateLandscape(config: EnvironmentConfig): World {
   switch (config.type) {
     case 'coastal-city':
       return generateCoastalCity(config);

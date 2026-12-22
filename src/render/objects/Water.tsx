@@ -13,6 +13,7 @@ interface Props {
   quality: 'basic' | 'standard' | 'high';
   turbulence: number;
   oceanDepth: number;
+  muddy: boolean;
 }
 
 function applyAtmosphere(mat: THREE.ShaderMaterial, a: AtmosphereState) {
@@ -25,7 +26,7 @@ function applyAtmosphere(mat: THREE.ShaderMaterial, a: AtmosphereState) {
 }
 
 /** Simulated water surface over the domain plus a static animated ocean to the horizon. */
-export function Water({ simWorld, atmosphere, quality, turbulence, oceanDepth }: Props) {
+export function Water({ simWorld, atmosphere, quality, turbulence, oceanDepth, muddy }: Props) {
   const { n, dx, size } = simWorld.grid;
   const half = size / 2;
   const texture = useMemo(() => createStateTexture(n), [n]);
@@ -60,13 +61,17 @@ export function Water({ simWorld, atmosphere, quality, turbulence, oceanDepth }:
     const q = quality === 'basic' ? 0 : quality === 'standard' ? 0.7 : 1;
     material.uniforms.uQuality.value = q;
     oceanMaterial.uniforms.uQuality.value = q;
+    // Mudflows are far browner than flood water.
+    material.uniforms.uLahar.value = muddy ? 1 : 0;
+    if (muddy) (material.uniforms.uMud.value as THREE.Color).setRGB(0.09, 0.055, 0.03);
     material.uniforms.uChop.value = 0.15 + 0.5 * turbulence;
-  }, [atmosphere, material, oceanMaterial, quality, turbulence]);
+  }, [atmosphere, material, oceanMaterial, quality, turbulence, muddy]);
 
   useFrame((state) => {
     const t = state.clock.elapsedTime;
     material.uniforms.uTime.value = t;
     oceanMaterial.uniforms.uTime.value = t;
+    material.uniforms.uLight.value = oceanMaterial.uniforms.uLight.value = atmosphere.light * (1 - 0.8 * runtime.dim);
     const snap = runtime.snapshot;
     // The unsimulated ocean follows storm surge so no step appears at the domain edge.
     if (ocean.current) ocean.current.position.y = (snap?.weather?.seaLevel ?? 0) - 0.05;

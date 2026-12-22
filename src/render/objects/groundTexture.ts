@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { World } from '../../engine/environment/types';
 import { Noise2D } from '../../core/noise';
+import { smoothstep } from '../../core/math';
+import { coneFraction } from '../../engine/terrain/volcano';
 
 const SURFACE_COLORS: Record<string, [number, number, number]> = {
   urban: [118, 126, 104],
@@ -55,6 +57,16 @@ export function paintGroundTexture(world: World, size: number): THREE.CanvasText
         r = land[0] * (0.85 + 0.3 * n) * (1 - highland) + 110 * highland;
         g = land[1] * (0.85 + 0.3 * n) * (1 - highland) + 118 * highland;
         b = land[2] * (0.85 + 0.3 * n) * (1 - highland) + 92 * highland;
+      }
+      if (world.volcano && h > 1.2) {
+        // Forest floor low on the cone, bare dark rock and cinders above.
+        const s = coneFraction(world.volcano, x, z);
+        const forest = smoothstep(1, 0.8, s) * 0.8;
+        const rock = smoothstep(0.72, 0.45, s + 0.12 * (n - 0.5));
+        const mix = (c: number, f: number, k: number) => (c + (f - c) * forest) * (1 - rock) + k * (0.75 + 0.5 * n) * rock;
+        r = mix(r, 72, 78);
+        g = mix(g, 88, 68);
+        b = mix(b, 52, 62);
       }
       const o = (py * base + px) * 4;
       img.data[o] = r;

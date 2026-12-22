@@ -80,6 +80,7 @@ export function Buildings({ world, castShadow, night }: Props) {
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), c: new THREE.Color(), q: new THREE.Quaternion(), s: new THREE.Vector3(), p: new THREE.Vector3(), e: new THREE.Euler() }), []);
 
   useFrame((_, delta) => {
+    boxMat.userData.uNight.value = houseMat.userData.uNight.value = Math.max(night, Math.min(1, Math.max(0, runtime.dim - 0.35) * 2));
     const damage = runtime.buildingDamage;
     const showStatus = useUi.getState().showBuildingStatus || useUi.getState().overlay === 'damage';
     const versionChanged = runtime.snapshotVersion !== lastVersion.current || showStatus !== lastStatus.current;

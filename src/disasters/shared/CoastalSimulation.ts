@@ -3,9 +3,9 @@ import type { EnvironmentConfig } from '../../engine/environment/types';
 import type { SimWorld } from '../../engine/environment/rasterize';
 import { ShallowWaterSolver, initialStillWater, type BoundaryForcing } from '../../engine/water/ShallowWaterSolver';
 import { advanceDamage, damageState, DamageState, hydroIntensity, VEHICLE_CAPACITY } from '../../engine/damage/damageModel';
-import { computeMetrics, toSeriesPoint, type SeriesPoint, type SimMetrics, type StormMetrics } from '../../engine/analytics/metrics';
+import { computeMetrics, toSeriesPoint, type SeriesPoint, type SimMetrics, type StormMetrics, type VolcanoMetrics } from '../../engine/analytics/metrics';
 import { FloatingObjects, FloatKind, FLOATING_STRIDE, type FlowSampler } from '../../engine/debris/floatingObjects';
-import type { DisasterSimulation, SimEvent, SimSnapshot, SimulationOptions, TimelineMarker, WeatherState } from '../types';
+import type { DisasterSimulation, SimEvent, SimSnapshot, SimulationOptions, TimelineMarker, VolcanoState, WeatherState } from '../types';
 
 const DAMAGE_INTERVAL = 0.25; // s
 const METRICS_INTERVAL = 1.0; // s
@@ -46,7 +46,7 @@ export abstract class CoastalSimulation implements DisasterSimulation {
   private readonly u: Float32Array;
   private readonly v: Float32Array;
   private readonly speed: Float32Array;
-  private readonly block: Float32Array;
+  protected readonly block: Float32Array;
   private readonly lastState: Uint8Array;
   private readonly debrisDensity: number;
   private accumulator = 0;
@@ -180,8 +180,22 @@ export abstract class CoastalSimulation implements DisasterSimulation {
     return null;
   }
 
+  protected volcanoMetrics(): VolcanoMetrics | null {
+    return null;
+  }
+
   protected weather(): WeatherState | null {
     return null;
+  }
+
+  /** Eruption state for the renderer; slow-changing grids are only needed when `fresh`. */
+  protected volcanoState(_fresh: boolean): VolcanoState | null {
+    return null;
+  }
+
+  /** Density of the flowing water relative to clear water; scales its loads. */
+  protected fluidDensity(): number {
+    return 1;
   }
 
   private stepOnce(): void {
@@ -239,6 +253,7 @@ export abstract class CoastalSimulation implements DisasterSimulation {
     const h = this.excessDepth();
     const sp = this.speed;
     const world = this.world;
+    const density = this.fluidDensity();
     for (let b = 0; b < world.buildings.length; b++) {
       const bd = world.buildings[b];
       if (this.buildingDamage[b] >= 1) continue;
@@ -252,7 +267,7 @@ export abstract class CoastalSimulation implements DisasterSimulation {
       }
       if (hmax > WET_THRESHOLD) this.buildingWet[b] = 1;
       if (hmax <= 0.05) continue;
-      const I = hydroIntensity(hmax, vmax);
+      const I = density * hydroIntensity(hmax, vmax);
       this.buildingDamage[b] = advanceDamage(this.buildingDamage[b], I, bd.capacity, dt);
       this.onDamageChanged(b);
     }
@@ -263,7 +278,7 @@ export abstract class CoastalSimulation implements DisasterSimulation {
       const tr = trees[t];
       const hk = h[tr.cell];
       if (hk > 0.3 && this.treeState[t] === 0) this.treeState[t] = 1;
-      if (hk > 0.3 && hydroIntensity(hk, sp[tr.cell]) > tr.capacity) {
+      if (hk > 0.3 && density * hydroIntensity(hk, sp[tr.cell]) > tr.capacity) {
         this.treeState[t] = 2;
         this.floating.add(FloatKind.Tree, tr.id, tr.x, tr.z, this.solver.bed[tr.cell] + this.solver.h[tr.cell], tr.height, Math.atan2(this.u[tr.cell], this.v[tr.cell]));
       }
@@ -274,7 +289,7 @@ export abstract class CoastalSimulation implements DisasterSimulation {
       if (this.vehicleState[i]) continue;
       const ve = vehicles[i];
       const hk = h[ve.cell];
-      if (hk > 0.45 && hydroIntensity(hk, sp[ve.cell]) > VEHICLE_CAPACITY) {
+      if (hk > 0.45 && density * hydroIntensity(hk, sp[ve.cell]) > VEHICLE_CAPACITY) {
         this.vehicleState[i] = 1;
         this.floating.add(FloatKind.Vehicle, ve.id, ve.x, ve.z, this.solver.bed[ve.cell] + this.solver.h[ve.cell] * 0.5, 1, ve.yaw, this.u[ve.cell] * 0.5, this.v[ve.cell] * 0.5);
       }
@@ -359,6 +374,7 @@ export abstract class CoastalSimulation implements DisasterSimulation {
       previous: this.latestMetrics,
       seaReachLevel: this.seaReachLevel(),
       storm: this.stormMetrics(),
+      volcano: this.volcanoMetrics(),
     });
     if (!this.landfall && m.floodedArea > 4 * w.grid.dx * w.grid.dx && m.maxInland > 20) {
       this.landfall = true;
@@ -403,6 +419,7 @@ export abstract class CoastalSimulation implements DisasterSimulation {
       floatingCount: this.floating.count,
       metrics: fresh ? this.latestMetrics : null,
       weather: this.weather(),
+      volcano: this.volcanoState(fresh),
       newSeries: this.pendingSeries,
       events: this.events,
       computeMs: this.computeMs,

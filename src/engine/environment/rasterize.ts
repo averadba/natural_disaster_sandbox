@@ -1,4 +1,4 @@
-import type { BuildingType, MaterialType, World } from './types';
+import type { BuildingType, MaterialType, VolcanoShape, World } from './types';
 import { BUILDING_TYPES, MATERIALS } from './types';
 import { buildingCapacity, treeCapacity } from '../damage/damageModel';
 
@@ -68,6 +68,7 @@ export interface SimWorld {
   buildings: SimBuilding[];
   trees: SimTree[];
   vehicles: SimVehicle[];
+  volcano: VolcanoShape | null;
 }
 
 export const ZONES = [
@@ -243,5 +244,5 @@ export function rasterizeWorld(world: World, n: number): SimWorld {
   }));
   const vehicles: SimVehicle[] = world.vehicles.map((v) => ({ id: v.id, cell: cellIndexAt(grid, v.x, v.z), x: v.x, z: v.z, yaw: v.yaw }));
 
-  return { grid, terrain, bed, manning, block, cellBuilding, shoreDist, land, zone, barrierMask, buildings, trees, vehicles };
+  return { grid, terrain, bed, manning, block, cellBuilding, shoreDist, land, zone, barrierMask, buildings, trees, vehicles, volcano: world.volcano };
 }

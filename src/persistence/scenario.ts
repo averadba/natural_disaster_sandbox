@@ -1,6 +1,6 @@
 import type { EnvironmentConfig } from '../engine/environment/types';
-import { DEFAULT_ENVIRONMENT, sanitizeEnvironment } from '../disasters/shared/environment';
-import { getDisasterModule, isActiveDisaster, type ActiveDisasterId } from '../disasters/modules';
+import { DEFAULT_ENVIRONMENT } from '../disasters/shared/environment';
+import { environmentFor, getDisasterModule, isActiveDisaster, type ActiveDisasterId } from '../disasters/modules';
 import type { ParamValues } from '../disasters/types';
 import type { SimMetrics, SeriesPoint } from '../engine/analytics/metrics';
 import { ENVIRONMENTS } from '../engine/environment/generate';
@@ -9,7 +9,7 @@ import { loadJSON, saveJSON, STORAGE_KEYS } from './storage';
 /** Bump when the scenario JSON format changes incompatibly. */
 export const SCENARIO_SCHEMA_VERSION = 1;
 /** Bump when simulation behaviour changes so saved runs can be flagged as produced by an older model. */
-export const SIMULATION_VERSION = '0.3.0';
+export const SIMULATION_VERSION = '0.4.0';
 
 export interface Scenario {
   schemaVersion: number;
@@ -95,7 +95,7 @@ export function validateScenario(input: unknown): ValidationResult<Scenario> {
   }
   if (errors.length) return { ok: false, errors };
 
-  const environment: EnvironmentConfig = sanitizeEnvironment({
+  const environment: EnvironmentConfig = environmentFor(disaster, {
     ...DEFAULT_ENVIRONMENT,
     ...pick(e, Object.keys(DEFAULT_ENVIRONMENT)),
   } as EnvironmentConfig);

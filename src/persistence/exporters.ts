@@ -36,9 +36,17 @@ const STORM_COLUMNS: { key: keyof SeriesPoint; header: string }[] = [
   { key: 'rainTotal', header: 'rain_total_mm' },
 ];
 
+const VOLCANO_COLUMNS: { key: keyof SeriesPoint; header: string }[] = [
+  { key: 'columnHeight', header: 'column_height_km' },
+  { key: 'townAsh', header: 'town_ash_cm' },
+  { key: 'lavaArea', header: 'lava_area_ha' },
+  { key: 'pdcArea', header: 'pyroclastic_area_ha' },
+];
+
 /** Time-series analytics as CSV (one row per sampled second). */
 export function seriesToCSV(series: SeriesPoint[]): string {
-  const columns = series.some((p) => p.windSpeed !== undefined) ? [...CSV_COLUMNS, ...STORM_COLUMNS] : CSV_COLUMNS;
+  const has = (key: keyof SeriesPoint) => series.some((p) => p[key] !== undefined);
+  const columns = [...CSV_COLUMNS, ...(has('windSpeed') ? STORM_COLUMNS : []), ...(has('columnHeight') ? VOLCANO_COLUMNS : [])];
   const lines = [columns.map((c) => c.header).join(',')];
   for (const p of series) lines.push(columns.map((c) => csvNumber(p[c.key])).join(','));
   return lines.join('\n') + '\n';

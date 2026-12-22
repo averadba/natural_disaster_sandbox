@@ -1,4 +1,5 @@
 import { Rng } from '../../../core/rng';
+import { volcanoShape } from '../../terrain/volcano';
 import { createTerrain } from '../../terrain/terrain';
 import type { BuildingSpec, EnvironmentConfig, Rect, RoadSegment, TreeSpec, World } from '../types';
 import { DOMAIN_SIZE, HALF, buildSeawall, coastalRoad, footprintOnLand, makeBuilding, makeTree, placeStreetlights, placeVehiclesAlongRoads } from './common';
@@ -8,6 +9,7 @@ const SHORE_Z = -320;
 /** Low-rise residential neighbourhood: houses with driveways, residential streets, trees and community buildings. */
 export function generateResidential(config: EnvironmentConfig): World {
   const rng = new Rng(`${config.seed}:residential`);
+  const volcano = volcanoShape(config);
   const terrain = createTerrain({
     seed: config.seed,
     shoreZ: SHORE_Z,
@@ -20,6 +22,7 @@ export function generateResidential(config: EnvironmentConfig): World {
     flattenDistance: 500,
     beachWidth: 45,
     canal: null,
+    volcano,
   });
   const roads: RoadSegment[] = [...coastalRoad(terrain, 60, 12)];
   const spacing = 76;
@@ -96,5 +99,6 @@ export function generateResidential(config: EnvironmentConfig): World {
     streetlights,
     bridges: [],
     canal: null,
+    volcano,
   };
 }

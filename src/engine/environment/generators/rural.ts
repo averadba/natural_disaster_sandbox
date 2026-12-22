@@ -1,4 +1,5 @@
 import { Rng } from '../../../core/rng';
+import { volcanoShape } from '../../terrain/volcano';
 import { createTerrain } from '../../terrain/terrain';
 import type { BuildingSpec, EnvironmentConfig, FieldPatch, RoadSegment, TreeSpec, World } from '../types';
 import { DOMAIN_SIZE, HALF, buildSeawall, coastalRoad, footprintOnLand, makeBuilding, makeTree, placeVehiclesAlongRoads } from './common';
@@ -9,6 +10,7 @@ const FIELD_COLORS = ['#7a8f3a', '#9aa04a', '#b8a55a', '#6f8a34', '#8c7a46', '#a
 /** Rural coast: agricultural fields, barns, scattered farmhouses, rural roads and hedgerows. */
 export function generateRural(config: EnvironmentConfig): World {
   const rng = new Rng(`${config.seed}:rural`);
+  const volcano = volcanoShape(config);
   const terrain = createTerrain({
     seed: config.seed,
     shoreZ: SHORE_Z,
@@ -21,6 +23,7 @@ export function generateRural(config: EnvironmentConfig): World {
     flattenDistance: 400,
     beachWidth: 55,
     canal: null,
+    volcano,
   });
   const roads: RoadSegment[] = [...coastalRoad(terrain, 70, 9)];
   const mainX = rng.range(-200, 200);
@@ -84,5 +87,6 @@ export function generateRural(config: EnvironmentConfig): World {
     streetlights: [],
     bridges: [],
     canal: null,
+    volcano,
   };
 }

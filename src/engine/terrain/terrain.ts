@@ -1,6 +1,7 @@
 import { Noise2D } from '../../core/noise';
 import { lerp, smoothstep } from '../../core/math';
-import type { TerrainModel } from '../environment/types';
+import type { TerrainModel, VolcanoShape } from '../environment/types';
+import { createVolcanoHeight } from './volcano';
 
 export interface CanalSpec {
   /** Centre x at the shoreline (m). */
@@ -31,8 +32,7 @@ export interface TerrainSpec {
   /** Width of the beach band (m). */
   beachWidth: number;
   canal?: CanalSpec | null;
-  /** Optional additional terrain shaping (e.g. island mountains). */
-  extra?: (x: number, z: number, base: number, shoreDist: number) => number;
+  volcano?: VolcanoShape | null;
 }
 
 /**
@@ -42,6 +42,8 @@ export interface TerrainSpec {
 export function createTerrain(spec: TerrainSpec): TerrainModel {
   const noise = new Noise2D(`${spec.seed}:terrain`);
   const shoreNoise = new Noise2D(`${spec.seed}:shore`);
+
+  const volcano = spec.volcano ? createVolcanoHeight(spec.volcano, spec.seed) : null;
 
   const shoreline = (x: number): number =>
     spec.shoreZ + spec.shoreWiggle * shoreNoise.noise2(x / 420, 0.5) + spec.shoreWiggle * 0.35 * shoreNoise.noise2(x / 130, 3.7);
@@ -70,7 +72,7 @@ export function createTerrain(spec: TerrainSpec): TerrainModel {
       const micro = 0.35 * noise.noise2(x / 25, z / 25) * smoothstep(spec.beachWidth, spec.beachWidth * 2, d);
       h = beach + ramp + hills + micro;
     }
-    if (spec.extra) h = spec.extra(x, z, h, d);
+    if (volcano && d > 0) h += volcano(x, z);
     const c = spec.canal;
     if (c) {
       const cx = canalCentre(z);

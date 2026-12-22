@@ -1,8 +1,11 @@
-import { Building2, Dices, Lock, Mountain, RefreshCw, SlidersHorizontal, Sparkles, Waves, Wind } from 'lucide-react';
+import { Building2, Dices, Flame, Lock, Mountain, RefreshCw, SlidersHorizontal, Sparkles, Timer, Waves, Wind } from 'lucide-react';
 import { getDisasterModule } from '../../disasters/modules';
 import type { HurricaneParams } from '../../disasters/hurricane/params';
 import { Storm, stormCategory } from '../../disasters/hurricane/storm';
 import type { ParamDef, ParamValues } from '../../disasters/types';
+import { Eruption, LAVA_TIME_SCALE } from '../../disasters/volcano/eruption';
+import type { VolcanoParams } from '../../disasters/volcano/params';
+import { eruptionRate } from '../../engine/volcanic/ashfall';
 import { useConfig } from '../../state/configStore';
 import { useSim } from '../../state/simStore';
 import { controller } from '../../simulation/controller';
@@ -39,6 +42,20 @@ function StormFacts({ params }: { params: ParamValues }) {
   return (
     <div className="rounded-md bg-navy-950/60 px-3 py-2 text-[11px] leading-relaxed text-slate-400" data-testid="storm-facts">
       {b(stormCategory(params.maxWind))} · central pressure about {b(`${Math.round(1013 - storm.pressureDeficit / 100)} hPa`)} · the run compresses {b(`${storm.representedHours.toFixed(0)} h`)} of storm (1 s ≈ {b(`${(storm.timeCompression / 60).toFixed(1)} min`)})
+    </div>
+  );
+}
+
+/** Quantities derived from the eruption settings. */
+function EruptionFacts({ params }: { params: ParamValues }) {
+  const b = (text: string) => <span className="text-accent-300">{text}</span>;
+  const flux = eruptionRate(params.plumeHeight);
+  const times = new Eruption(params as VolcanoParams).pdcTimes;
+  return (
+    <div className="rounded-md bg-navy-950/60 px-3 py-2 text-[11px] leading-relaxed text-slate-400" data-testid="eruption-facts">
+      Peak magma output about {b(`${flux >= 100 ? (Math.round(flux / 10) * 10).toLocaleString('en-US') : flux.toFixed(1)} m³/s`)}
+      {params.effusionRate > 0 && <> · the run shows {b(`${((params.duration * LAVA_TIME_SCALE) / 3600).toFixed(0)} h`)} of lava flow (1 s = 1 min)</>}
+      {times.length > 0 && <> · pyroclastic flows at {b(times.map((t) => `${Math.round(t)}s`).join(', '))}</>}
     </div>
   );
 }
@@ -97,7 +114,18 @@ export function ConfigPanel() {
             <StormFacts params={params} />
           </Section>
         )}
-        <Section title={mod.waveGroupTitle} icon={<Waves size={12} />}>
+        {disaster === 'volcano' && (
+          <>
+            <Section title="Eruption" icon={<Mountain size={12} />}>
+              {group('eruption').map((d) => <ParamControl key={d.key} def={d} disabled={locked} />)}
+              <EruptionFacts params={params} />
+            </Section>
+            <Section title="Lava & flows" icon={<Flame size={12} />}>
+              {group('flow').map((d) => <ParamControl key={d.key} def={d} disabled={locked} />)}
+            </Section>
+          </>
+        )}
+        <Section title={mod.waveGroupTitle} icon={disaster === 'volcano' ? <Timer size={12} /> : <Waves size={12} />}>
           {group('wave').map((d) => <ParamControl key={d.key} def={d} disabled={locked} />)}
           {disaster === 'tsunami' && <div className="rounded-md bg-navy-950/60 px-3 py-2 text-[11px] leading-relaxed text-slate-400">
             Offshore wave speed √(g·h) ≈ <span className="text-accent-300">{celerity.toFixed(1)} m/s</span>

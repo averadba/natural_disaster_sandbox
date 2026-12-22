@@ -159,6 +159,10 @@ class SimulationController {
     runtime.snapshot = snap;
     runtime.snapshotVersion++;
     runtime.buildingDamage = snap.buildingDamage;
+    if (snap.volcano?.ash || (initial && !snap.volcano)) {
+      runtime.ash = snap.volcano?.ash ?? null;
+      runtime.ashVersion++;
+    }
     if (snap.maxDepth) {
       runtime.maxDepth = snap.maxDepth;
       runtime.maxDepthVersion++;
@@ -173,7 +177,8 @@ class SimulationController {
       patch.metrics = snap.metrics;
       const m = snap.metrics;
       audioEngine.setWind(snap.weather ? Math.min(1, snap.weather.gust / 80) : 0);
-      audioEngine.setIntensity(Math.min(1, m.floodedPct / 25 + m.maxVelocity / 30));
+      const eruption = snap.volcano ? 0.2 * snap.volcano.effusion + 0.6 * snap.volcano.explosivity + (m.volcano?.pdcActive ? 0.4 : 0) : 0;
+      audioEngine.setIntensity(Math.min(1, m.floodedPct / 25 + m.maxVelocity / 30 + eruption));
     }
     if (snap.newSeries.length) patch.series = [...store.series, ...snap.newSeries];
     if (snap.time - this.lastTimePush > 0.2 || snap.time < this.lastTimePush) {
@@ -187,6 +192,7 @@ class SimulationController {
         audioEngine.burst('impact', 0.8);
       } else if (e.type === 'phase') {
         store.pushToast(e.label, e.tone);
+        if (snap.volcano && e.tone === 'danger') audioEngine.burst('impact', 1.4);
       } else if (e.type === 'landfall') {
         store.pushToast('Water has reached inland areas', 'danger');
         audioEngine.burst('impact', 1.2);

@@ -16,6 +16,12 @@ export type WorkerResponse =
 
 export function snapshotTransferables(s: SimSnapshot): ArrayBuffer[] {
   const list: ArrayBuffer[] = [s.field.buffer as ArrayBuffer, s.buildingDamage.buffer as ArrayBuffer, s.treeState.buffer as ArrayBuffer, s.vehicleState.buffer as ArrayBuffer, s.floating.buffer as ArrayBuffer];
+  if (s.volcano) {
+    const v = s.volcano;
+    list.push(v.lava.buffer as ArrayBuffer, v.bombs.buffer as ArrayBuffer, v.burning.buffer as ArrayBuffer);
+    if (v.pyroclastic) list.push(v.pyroclastic.buffer as ArrayBuffer);
+    if (v.ash) list.push(v.ash.buffer as ArrayBuffer);
+  }
   if (s.maxDepth) list.push(s.maxDepth.buffer as ArrayBuffer);
   return list;
 }

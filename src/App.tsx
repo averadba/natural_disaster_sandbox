@@ -33,7 +33,7 @@ function DisclaimerBanner() {
   if (dismissed) return null;
   return (
     <div className="glass absolute bottom-12 left-1/2 z-20 w-[min(94%,560px)] -translate-x-1/2 rounded-lg px-4 py-3 text-xs text-slate-200" role="note" data-testid="disclaimer">
-      <strong className="text-amber-300">Educational simulator.</strong> TerraForce illustrates tsunami and hurricane behaviour for learning and entertainment. It is not a validated disaster prediction, evacuation-planning or emergency-management tool.
+      <strong className="text-amber-300">Educational simulator.</strong> TerraForce illustrates tsunami, hurricane and volcanic eruption behaviour for learning and entertainment. It is not a validated disaster prediction, evacuation-planning or emergency-management tool.
       <button className="btn ml-2 mt-2 sm:mt-0" onClick={() => { saveJSON('terraforce.disclaimer.v1', true); setDismissed(true); }}>
         I understand
       </button>

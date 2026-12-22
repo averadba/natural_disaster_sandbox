@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createScenario, deleteScenario, duplicateScenario, listScenarios, parseScenarioJSON, saveScenario, SCENARIO_SCHEMA_VERSION, validateScenario } from './scenario';
 import { DEFAULT_ENVIRONMENT } from '../disasters/shared/environment';
 import { DEFAULT_HURRICANE_PARAMS } from '../disasters/hurricane/params';
+import { DEFAULT_VOLCANO_PARAMS } from '../disasters/volcano/params';
+import { environmentFor } from '../disasters/modules';
 import { DEFAULT_TSUNAMI_PARAMS } from '../disasters/tsunami/params';
 import { seriesToCSV } from './exporters';
 
@@ -33,6 +35,13 @@ describe('scenario persistence', () => {
     expect(res.value).toEqual(s);
     expect(validateScenario({ ...s, disaster: 'tornado' }).ok).toBe(false);
     expect(validateScenario({ ...s, disaster: 'toString' }).ok).toBe(false);
+  });
+
+  it('round-trips a volcano scenario and gives it a volcano when missing', () => {
+    const s = createScenario('Eruption', 'volcano', environmentFor('volcano', DEFAULT_ENVIRONMENT), DEFAULT_VOLCANO_PARAMS, 144);
+    expect(parseScenarioJSON(JSON.stringify(s)).value).toEqual(s);
+    const flat = validateScenario({ ...s, environment: { ...s.environment, volcanoHeight: 0 } });
+    expect(flat.value?.environment.volcanoHeight).toBeGreaterThan(0);
   });
 
   it('saves, lists, duplicates and deletes scenarios', () => {

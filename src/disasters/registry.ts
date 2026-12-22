@@ -11,6 +11,6 @@ export const DISASTERS: readonly DisasterInfo[] = [
   { id: 'tornado', name: 'Tornado', available: false, phase: 'Planned' },
   { id: 'earthquake', name: 'Earthquake', available: false, phase: 'Planned' },
   { id: 'wildfire', name: 'Wildfire', available: false, phase: 'Planned' },
-  { id: 'volcano', name: 'Volcanic eruption', available: false, phase: 'Planned' },
+  { id: 'volcano', name: 'Volcanic eruption', available: true, phase: 'Available' },
   { id: 'landslide', name: 'Landslide', available: false, phase: 'Planned' },
 ];

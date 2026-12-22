@@ -6,13 +6,13 @@ export function HelpModal({ onClose }: { onClose: () => void }) {
     <Modal title="Help & documentation" onClose={onClose} icon={<HelpCircle size={16} className="text-accent-400" />} wide>
       <div className="space-y-5 text-[13px] leading-relaxed">
         <div className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-amber-100">
-          <strong>Disclaimer.</strong> TerraForce is an educational and entertainment simulator. It is <em>not</em> a validated disaster prediction, evacuation-planning or emergency-management tool. Do not use its results for real-world decisions. In a real tsunami or hurricane warning, follow official guidance.
+          <strong>Disclaimer.</strong> TerraForce is an educational and entertainment simulator. It is <em>not</em> a validated disaster prediction, evacuation-planning or emergency-management tool. Do not use its results for real-world decisions. In a real tsunami, hurricane or volcano warning, follow official guidance.
         </div>
         <section>
           <h3 className="mb-1 font-semibold text-white">Quick start</h3>
           <ol className="list-decimal space-y-1 pl-5">
-            <li>Choose Tsunami or Hurricane in the top bar, then pick a scenario (or tune its parameters) in the left panel.</li>
-            <li>Press <strong>Start</strong>. Use the speed buttons to fast-forward; amber ticks on the timeline mark key moments such as wave crests or the eyewall arriving.</li>
+            <li>Choose Tsunami, Hurricane or Volcanic eruption in the top bar, then pick a scenario (or tune its parameters) in the left panel.</li>
+            <li>Press <strong>Start</strong>. Use the speed buttons to fast-forward; amber ticks on the timeline mark key moments such as wave crests the eyewall arriving or a pyroclastic flow.</li>
             <li>Watch the right panel: every statistic is computed from the live simulation grid.</li>
             <li>Toggle overlays (layers button, top-left of the viewport) to see depth, velocity, peak inundation, damage or impact zones.</li>
             <li>Save the run, change one variable (e.g. enable the seawall), run again and compare in <strong>Compare</strong>.</li>
@@ -59,6 +59,10 @@ export function HelpModal({ onClose }: { onClose: () => void }) {
         <section>
           <h3 className="mb-1 font-semibold text-white">Hurricane model</h3>
           <p>A parametric storm (Holland 1980 wind profile, counter-clockwise rotation) moves inland past the domain. It raises the sea with surge, low pressure and tide, sends storm waves ashore, drags on the water surface, drops rain and loads buildings and trees with gusts. Many hours of storm are compressed into minutes, so surge currents are faster than in reality. The surge height is a setting, not a prediction from wind speed. Airborne debris, tornadoes and shelter from neighbouring buildings are not modelled.</p>
+        </section>
+        <section>
+          <h3 className="mb-1 font-semibold text-white">Volcano model</h3>
+          <p>A volcano is added inland of the town. <strong>Lava</strong> is a cooling Bingham fluid that thickens and turns to rock; it runs 60× faster than in reality. <strong>Ash</strong> thins away from the vent and drifts downwind, and its weight brings down roofs. <strong>Pyroclastic flows</strong> are depth-averaged avalanches with friction, and <strong>mudflows</strong> use the water solver with a denser fluid. <strong>Bombs</strong> follow ballistic paths with air drag. Heat can set buildings on fire. Ash thickness and flow volumes are settings, not predictions. The ash column is drawn shorter than its real height. Earthquakes, gas, toxic air, lightning and fire spreading between buildings are not modelled.</p>
         </section>
         <section>
           <h3 className="mb-1 font-semibold text-white">Building damage states</h3>

@@ -86,10 +86,12 @@ export function Vegetation({ world, castShadow }: Props) {
       m.compose(new THREE.Vector3(t.x + down.x * along, t.baseY + 0.3 + (palm ? 0 : t.height * 0.12), t.z + down.z * along), q, new THREE.Vector3(size[0] * t.height, size[1] * t.height, size[2] * t.height));
       meshes.crowns[t.kind].setMatrixAt(crownSlot[i], m);
     };
-    return (i: number, visible: boolean, lean: number, fallHeading: number | null = null) => {
+    return (i: number, visible: boolean, lean: number, fallHeading: number | null = null, burned = false) => {
       if (fallHeading !== null) return fell(i, fallHeading);
       const t = trees[i];
       const s = visible ? 1 : 0;
+      // Fire leaves the trunk and a few charred branches.
+      const c0 = burned ? 0.45 * s : s;
       const trunkH = t.kind === 'palm' ? t.height * 0.92 : t.height * 0.45;
       const lx = Math.sin(i * 1.7) * lean;
       const lz = Math.cos(i * 1.3) * lean;
@@ -100,18 +102,18 @@ export function Vegetation({ world, castShadow }: Props) {
       const crown = meshes.crowns[t.kind];
       const slot = crownSlot[i];
       if (t.kind === 'palm') {
-        m.makeRotationY(i * 2.39).scale(new THREE.Vector3(s * t.height * 0.42, s * t.height * 0.42, s * t.height * 0.42));
+        m.makeRotationY(i * 2.39).scale(new THREE.Vector3(c0 * t.height * 0.42, c0 * t.height * 0.42, c0 * t.height * 0.42));
         m.setPosition(t.x + lx * trunkH, t.baseY + trunkH, t.z - lz * trunkH);
       } else if (t.kind === 'conifer') {
-        m.makeScale(s * t.height * 0.5, s * t.height * 0.75, s * t.height * 0.5);
+        m.makeScale(c0 * t.height * 0.5, s * t.height * 0.75, c0 * t.height * 0.5);
         m.setPosition(t.x + lx * trunkH, t.baseY + t.height * 0.3, t.z - lz * trunkH);
       } else {
-        m.makeRotationY(i).scale(new THREE.Vector3(s * t.height * 0.75, s * t.height * 0.62, s * t.height * 0.75));
+        m.makeRotationY(i).scale(new THREE.Vector3(c0 * t.height * 0.75, c0 * t.height * 0.62, c0 * t.height * 0.75));
         m.setPosition(t.x + lx * trunkH, t.baseY + t.height * 0.62, t.z - lz * trunkH);
       }
       crown.setMatrixAt(slot, m);
       const pal = CROWN_COLORS[t.kind];
-      crown.setColorAt(slot, c.setHex(pal[i % pal.length]).multiplyScalar(lean > 0 ? 0.8 : 1));
+      crown.setColorAt(slot, burned ? c.setHex(0x17130f) : c.setHex(pal[i % pal.length]).multiplyScalar(lean > 0 ? 0.8 : 1));
     };
   }, [trees, meshes, crownSlot]);
 
@@ -135,6 +137,7 @@ export function Vegetation({ world, castShadow }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place, meshes, trees]);
 
+  const volcano = world.volcano;
   const last = useRef<Uint8Array | null>(null);
   useFrame((state) => {
     const snap = runtime.snapshot;
@@ -149,7 +152,9 @@ export function Vegetation({ world, castShadow }: Props) {
       const s = snap.treeState[i];
       if (prev && prev[i] === s) continue;
       if (!prev && s === 0) continue;
-      place(i, s !== 2, s === 1 ? 0.12 : 0, s === 3 ? Math.atan2(wind?.windX ?? 0, wind?.windZ ?? 1) : null);
+      // Trees fall downwind in a storm and away from the vent in a pyroclastic flow.
+      const heading = volcano ? Math.atan2(trees[i].x - volcano.x, trees[i].z - volcano.z) : Math.atan2(wind?.windX ?? 0, wind?.windZ ?? 1);
+      place(i, s !== 2, s === 1 ? 0.12 : 0, s === 3 ? heading : null, s === 4);
       dirty = true;
     }
     if (!prev) {

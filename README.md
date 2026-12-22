@@ -1,16 +1,16 @@
 # TerraForce — Interactive 3D Natural Disaster Simulator
 
 TerraForce is a fully client-side, browser-based 3D sandbox for exploring how natural
-disasters interact with terrain and the built environment. The first module is a
-**tsunami** simulation over procedurally generated coastal environments; the second is a
-**hurricane** landfall.
+disasters interact with terrain and the built environment. It has three modules over
+procedurally generated coastal environments: **tsunami**, **hurricane** landfall and
+**volcanic eruption**.
 
 > **Disclaimer.** TerraForce is an educational and illustrative tool. Its simulations are
 > simplified, scaled, and not validated for engineering design, emergency planning,
 > evacuation decisions, insurance, or any safety-critical use. Numbers shown in the
 > analytics panel are outputs of a simplified model, not predictions.
 
-## Features (current milestone, v0.3.0)
+## Features (current milestone, v0.4.0)
 
 - **Tsunami module** driven by a 2D shallow-water (local-inertial) solver running in a Web
   Worker: wave trains with drawback, configurable height, wavelength, direction, count,
@@ -19,6 +19,9 @@ disasters interact with terrain and the built environment. The first module is a
 - **Hurricane module** on the same flood engine: a moving storm brings surge, tide, storm
   waves, rain and wind damage. Eight scenarios range from Category 1 to Category 5, plus
   an eye passing overhead, a slow rainmaker, high tide, a seawall and the weak side.
+- **Volcanic eruption module**: a volcano rises behind the town and produces lava, ashfall,
+  bombs, pyroclastic flows, mudflows and fires. Eight scenarios range from Strombolian
+  fountains to a Plinian catastrophe; every hazard can be tuned separately.
 - **Procedural environments** (seeded, reproducible): Coastal City, Residential Coast,
   Rural Coast. Tropical Forest, Island and Port are on the roadmap (shown as "planned").
 - **Structural damage model**: hydrostatic + drag loading versus capacity derived from
@@ -30,7 +33,7 @@ disasters interact with terrain and the built environment. The first module is a
   inundation edge; procedural sky, rain and spray; instanced buildings/vegetation.
 - **Analytics**: 12 live KPIs plus flooding/damage/zone charts, all derived from the
   simulation state; CSV and JSON export.
-- **Overlays**: water depth, flow speed, flow vectors, terrain elevation, damage state,
+- **Overlays**: lava and ash thickness, water depth, flow speed, flow vectors, terrain elevation, damage state,
   inundation extent (Realistic / Analytical view).
 - **Camera**: orbit, cinematic, top-down, street, first-person, aerial, wave-follow;
   saved views; keyboard pan (WASD/QE).
@@ -93,7 +96,7 @@ src/
   core/          math, units, seeded RNG, noise
   engine/        disaster-agnostic simulation engine (terrain, water, damage, debris,
                  environment generation, analytics)
-  disasters/     DisasterModule interface, registry, tsunami and hurricane modules
+  disasters/     DisasterModule interface, registry, tsunami, hurricane and volcano modules
   workers/       simulation Web Worker + message protocol
   simulation/    worker client, runtime buffers, controller
   render/        R3F scene, materials/shaders, camera, overlays, effects

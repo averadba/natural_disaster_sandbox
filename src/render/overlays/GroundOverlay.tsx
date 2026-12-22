@@ -5,7 +5,7 @@ import type { SimWorld } from '../../engine/environment/rasterize';
 import { damageState } from '../../engine/damage/damageModel';
 import { runtime } from '../../simulation/runtime';
 import { useUi, type OverlayMode } from '../../state/uiStore';
-import { elevationColor, turbo, ZONE_COLORS } from './colormaps';
+import { ASH_OVERLAY_MAX, elevationColor, turbo, ZONE_COLORS } from './colormaps';
 
 const DAMAGE_RGB: [number, number, number][] = [
   [0.13, 0.77, 0.37],
@@ -75,6 +75,13 @@ export function GroundOverlay({ simWorld }: Props) {
         if (!onLand || v < 0.1) put(k, [0, 0, 0], 0);
         else put(k, turbo(Math.min(1, v / 8)), 0.9);
       }
+    } else if (mode === 'ash') {
+      const ash = runtime.ash;
+      for (let k = 0; k < N; k++) {
+        const v = ash && ash.length === N ? ash[k] : 0;
+        if (v < 0.005 || !simWorld.land[k]) put(k, [0, 0, 0], 0);
+        else put(k, turbo(Math.min(1, v / ASH_OVERLAY_MAX)), 0.9);
+      }
     } else if (mode === 'damage') {
       data.fill(0);
       const dmg = runtime.buildingDamage;
@@ -113,14 +120,14 @@ export function GroundOverlay({ simWorld }: Props) {
   useFrame(() => {
     const ui = useUi.getState();
     const mode = ui.overlay;
-    const ground = mode === 'elevation' || mode === 'zones' || mode === 'maxDepth' || mode === 'damage';
+    const ground = mode === 'elevation' || mode === 'zones' || mode === 'maxDepth' || mode === 'damage' || mode === 'ash';
     if (meshRef.current) meshRef.current.visible = ground;
     material.opacity = ui.overlayOpacity;
     if (!ground) {
       state.current.mode = mode;
       return;
     }
-    const version = mode === 'maxDepth' ? runtime.maxDepthVersion : mode === 'damage' ? Math.floor(runtime.snapshotVersion / 15) : 0;
+    const version = mode === 'maxDepth' ? runtime.maxDepthVersion : mode === 'ash' ? runtime.ashVersion : mode === 'damage' ? Math.floor(runtime.snapshotVersion / 15) : 0;
     if (mode !== state.current.mode || version !== state.current.version) {
       paint(mode);
       state.current.mode = mode;

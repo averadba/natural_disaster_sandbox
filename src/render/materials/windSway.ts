@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ASH_GLSL, ashCover } from './ashUniforms';
 
 export interface SwayUniforms {
   /** Horizontal wind (m/s). */
@@ -18,6 +19,10 @@ export function applyWindSway(material: THREE.Material, uniforms: SwayUniforms):
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uWind = uniforms.uWind;
     shader.uniforms.uTime = uniforms.uTime;
+    shader.uniforms.uAsh = ashCover;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uAsh;')
+      .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, ${ASH_GLSL}, uAsh * 0.75);`);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform vec2 uWind; uniform float uTime; attribute float aBaseY;')
       .replace(
